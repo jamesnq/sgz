@@ -7,8 +7,11 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 
+FROM base AS pnpm-base
+RUN npm install -g pnpm@10.33.0
+
 # Install dependencies only when lockfile, package.json, or patch scripts change
-FROM base AS deps
+FROM pnpm-base AS deps
 RUN apk add --no-cache libc6-compat
 WORKDIR /app
 
@@ -17,12 +20,12 @@ COPY package.json pnpm-lock.yaml* .npmrc* ./
 COPY scripts ./scripts
 
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-  if [ -f pnpm-lock.yaml ]; then corepack enable pnpm && pnpm i --frozen-lockfile; \
+  if [ -f pnpm-lock.yaml ]; then pnpm i --frozen-lockfile --store-dir=/pnpm/store; \
   else echo "pnpm-lock.yaml not found." && exit 1; \
   fi
 
 # Rebuild the source code only when needed
-FROM base AS builder
+FROM pnpm-base AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -55,7 +58,7 @@ ENV NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST}
 ENV NEXT_PUBLIC_MEILI_HOST=${NEXT_PUBLIC_MEILI_HOST}
 ENV NEXT_PUBLIC_MEILI_SEARCH_KEY=${NEXT_PUBLIC_MEILI_SEARCH_KEY}
 
-RUN corepack enable pnpm && pnpm run build
+RUN pnpm run build
 
 # Production runner image
 FROM base AS runner
