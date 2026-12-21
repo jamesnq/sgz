@@ -90,3 +90,87 @@ jobs:
       - name: Audit production dependencies (advisory)
         continue-on-error: true
         run: pnpm audit --prod --audit-level=high
+
+  deploy-dev:
+    name: Build & Deploy Dev (GHCR + Dokploy)
+    needs: [quality, security]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: dev
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute image metadata
+        id: meta
+        env:
+          REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          IMAGE_NAME="ghcr.io/${REPO,,}"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+          {
+            echo "image_name=$IMAGE_NAME"
+            echo "short_sha=$SHORT_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push dev Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_name }}:dev
+            ${{ steps.meta.outputs.image_name }}:dev-${{ steps.meta.outputs.short_sha }}
+          cache-from: type=gha,scope=dev
+          cache-to: type=gha,mode=max,scope=dev
+          build-args: |
+            SKIP_ENV_VALIDATION=1
+            NODE_MAX_OLD_SPACE_SIZE=4096
+            NEXT_PUBLIC_SERVER_URL=${{ vars.NEXT_PUBLIC_SERVER_URL || 'https://dev.subgamezone.com' }}
+            NEXT_PUBLIC_SITE_NAME=${{ vars.NEXT_PUBLIC_SITE_NAME }}
+            NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER=${{ vars.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER }}
+            NEXT_PUBLIC_EMAIL_CONTACT=${{ vars.NEXT_PUBLIC_EMAIL_CONTACT }}
+            NEXT_PUBLIC_POSTHOG_KEY=${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}
+            NEXT_PUBLIC_POSTHOG_HOST=${{ vars.NEXT_PUBLIC_POSTHOG_HOST }}
+            NEXT_PUBLIC_MEILI_HOST=${{ vars.NEXT_PUBLIC_MEILI_HOST }}
+            NEXT_PUBLIC_MEILI_SEARCH_KEY=${{ vars.NEXT_PUBLIC_MEILI_SEARCH_KEY }}
+
+      - name: Trigger Dokploy dev webhook (if configured)
+        env:
+          DOKPLOY_DEPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK_URL }}
+          IMAGE_REF: ${{ steps.meta.outputs.image_name }}:dev-${{ steps.meta.outputs.short_sha }}
+          IMAGE_LATEST: ${{ steps.meta.outputs.image_name }}:dev
+        run: |
+          if [ -z "$DOKPLOY_DEPLOY_WEBHOOK_URL" ]; then
+            echo "::notice::DOKPLOY_DEPLOY_WEBHOOK_URL is not configured in GitHub Environment 'dev' yet. Docker image $IMAGE_LATEST has been built and pushed to GHCR."
+            {
+              echo "### Dev Image Ready on GHCR"
+              echo "- Image: \`$IMAGE_LATEST\` (\`$IMAGE_REF\`)"
+              echo "- Dokploy webhook skipped because \`DOKPLOY_DEPLOY_WEBHOOK_URL\` is not set in GitHub Environment \`dev\` yet."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Triggering Dokploy deploy for dev (image=$IMAGE_REF)..."
+          curl --fail-with-body --silent --show-error --retry 2 --retry-delay 5 --max-time 60 \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "$DOKPLOY_DEPLOY_WEBHOOK_URL"
+          echo ""
+          echo "Dokploy dev deploy webhook accepted."
