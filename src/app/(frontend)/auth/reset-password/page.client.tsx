@@ -1,7 +1,6 @@
 'use client'
 
-import { useHeaderTheme } from '@/providers/HeaderTheme'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Shell } from '@/components/shell'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -11,7 +10,6 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/providers/Auth'
 
 const ResetPasswordPage: React.FC = () => {
-  const { setHeaderTheme } = useHeaderTheme()
   const searchParams = useSearchParams()
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -19,10 +17,6 @@ const ResetPasswordPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false)
   const token = searchParams.get('token')
   const { resetPassword } = useAuth()
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

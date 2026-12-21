@@ -12,7 +12,6 @@ import {
 } from '@/components/ui/table'
 import { CustomPagination } from '@/components/ui/custom-pagination'
 import { Transaction } from '@/payload-types'
-import { useHeaderTheme } from '@/providers/HeaderTheme'
 import { formatPrice } from '@/utilities/formatPrice'
 import { useDebounce } from '@/utilities/useDebounce'
 import { Loader2 } from 'lucide-react'
@@ -198,13 +197,6 @@ function Transactions({ data }: { data: PaginatedDocs<Transaction> }) {
 }
 
 const PageClient = ({ data }: { data: PaginatedDocs<Transaction> }) => {
-  /* Force the header to be dark mode while we have an image behind it */
-  const { setHeaderTheme } = useHeaderTheme()
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
-
   return <Transactions data={data} />
 }
 

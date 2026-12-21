@@ -24,18 +24,35 @@ const defaultOpenGraph: Metadata['openGraph'] = {
   title: config.NEXT_PUBLIC_SITE_NAME,
 }
 
-export const mergeOpenGraph = (og?: Metadata['openGraph']): Metadata => {
+export const mergeOpenGraph = (
+  og?: Metadata['openGraph'],
+  options?: { omitDefaultImages?: boolean },
+): Metadata => {
+  const images = og?.images
+    ? og.images
+    : options?.omitDefaultImages
+      ? undefined
+      : defaultOpenGraph.images
+
+  const openGraph: NonNullable<Metadata['openGraph']> = {
+    ...defaultOpenGraph,
+    ...og,
+  }
+  const twitter: NonNullable<Metadata['twitter']> = {
+    card: 'summary_large_image',
+    title: og?.title || defaultOpenGraph.title,
+    description: og?.description || defaultOpenGraph.description || '',
+  }
+
+  if (images !== undefined) {
+    openGraph.images = images
+    twitter.images = images
+  } else {
+    delete openGraph.images
+  }
+
   return {
-    openGraph: {
-      ...defaultOpenGraph,
-      ...og,
-      images: og?.images ? og.images : defaultOpenGraph.images,
-    },
-    twitter: {
-      card: 'summary_large_image',
-      title: og?.title || defaultOpenGraph.title,
-      description: og?.description || defaultOpenGraph.description || '',
-      images: og?.images ? og.images : defaultOpenGraph.images,
-    },
+    openGraph,
+    twitter,
   }
 }

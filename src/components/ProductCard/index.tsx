@@ -1,81 +1,122 @@
 import React from 'react'
 import Link from 'next/link'
-import { ShoppingCart } from 'lucide-react'
+import { Flame, ShoppingCart, Zap } from 'lucide-react'
 import { Media } from '@/components/Media'
-import { Product } from '@/payload-types'
+import { Product, ProductVariant } from '@/payload-types'
 import { formatPrice } from '@/utilities/formatPrice'
 import { formatSold } from '@/utilities/formatSold'
 import { Routes } from '@/utilities/routes'
+import { cn } from '@/utilities/ui'
 
-export const ProductCard = ({ product }: { product: Product }) => {
+function getDeliveryState(product: Product): 'instant' | 'stopped' | 'default' {
+  if (product.status === 'STOPPED') return 'stopped'
+
+  const variants = product.variants
+  if (Array.isArray(variants) && variants.length > 0 && typeof variants[0] === 'object') {
+    const publicVariants = (variants as ProductVariant[]).filter((v) => v && v.status !== 'PRIVATE')
+    if (publicVariants.some((v) => v.status === 'AVAILABLE')) return 'instant'
+    if (publicVariants.length > 0 && publicVariants.every((v) => v.status === 'STOPPED')) {
+      return 'stopped'
+    }
+  }
+
+  return 'default'
+}
+
+export const ProductCard = ({
+  product,
+  compact = false,
+  className,
+}: {
+  product: Product
+  compact?: boolean
+  className?: string
+}) => {
   const discount = product.maxDiscount || 0
   const salePrice = product.minPrice || 0
   const originalPrice = discount > 0 ? Math.round(salePrice / (1 - discount / 100)) : salePrice
   const productHref = product.slug ? Routes.product(product.slug) : '#'
+  const deliveryState = getDeliveryState(product)
 
   return (
-    <div className="group flex flex-col h-full">
-      <div className="relative mb-4 aspect-video shrink-0 overflow-hidden rounded-xl bg-sgz-surface">
+    <article className={cn('group flex flex-col h-full', className)}>
+      <div
+        className={cn(
+          'product-card-media relative aspect-video shrink-0 overflow-hidden rounded-xl bg-card transition-shadow duration-300',
+          compact ? 'mb-2.5' : 'mb-3',
+        )}
+      >
         <Link
           href={productHref}
-          aria-label={`View ${product.name}`}
+          aria-label={`Xem ${product.name}`}
           className="block h-full w-full cursor-pointer"
         >
           <Media
             resource={product.image}
             alt={product.name}
             className="w-full h-full"
-            imgClassName="w-full h-full object-cover transition-all duration-500 group-hover:scale-110 group-hover:opacity-95"
+            imgClassName="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             size="(max-width: 768px) 50vw, (max-width: 1024px) 33vw, 20vw"
           />
         </Link>
+
         {discount > 0 && (
-          <div className="absolute top-3 left-3 bg-[#ff97b5] text-[#380018] font-bold px-2 py-1 rounded text-xs z-10">
+          <div className="product-discount-badge absolute top-2.5 left-2.5 z-10 rounded-md px-2 py-0.5 text-[11px] font-bold tabular-nums leading-tight shadow-sm">
             -{discount.toFixed(0)}%
           </div>
         )}
-        <div className="absolute bottom-3 right-3 translate-y-12 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all z-20">
+
+        {deliveryState === 'stopped' && (
+          <div className="absolute top-2.5 right-2.5 z-10 rounded-md bg-background/85 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+            Hết hàng
+          </div>
+        )}
+
+        <div className="absolute bottom-2.5 right-2.5 z-20 translate-y-2 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 transition-all duration-200">
           <Link
             href={productHref}
-            aria-label={`View ${product.name}`}
-            className="bg-sgz-primary text-sgz-textDark p-3 rounded-xl shadow-xl flex hover:bg-white transition-colors"
+            aria-label={`Mua ${product.name}`}
+            className="flex items-center justify-center rounded-xl bg-primary text-primary-foreground p-2.5 shadow-lg hover:bg-primary-hover transition-colors"
           >
-            <ShoppingCart className="w-5 h-5 leading-none" />
+            <ShoppingCart className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
-      <Link href={productHref} className="mb-1">
-        <h3 className="font-bold text-white line-clamp-1 group-hover:text-sgz-primary transition-colors">
+
+      <Link href={productHref} className="mb-1 rounded-sm">
+        <h3
+          className={cn(
+            'font-semibold text-foreground line-clamp-1 group-hover:text-primary-text transition-colors',
+            compact ? 'text-sm' : 'text-[15px] leading-snug',
+          )}
+        >
           {product.name}
         </h3>
       </Link>
 
-      <div className="text-[11px] text-[#acaab0] mb-2 mt-0.5 flex items-center gap-1.5 font-medium">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="lucide lucide-flame text-orange-500/80 fill-orange-500/20"
-        >
-          <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
-        </svg>
-        Đã bán {formatSold(product.sold || 0)}
+      <div className="text-[11px] text-muted-foreground mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium tabular-nums">
+        <span className="inline-flex items-center gap-1">
+          <Flame className="size-3 text-warning shrink-0" aria-hidden="true" />
+          <span>Đã bán {formatSold(product.sold || 0)}</span>
+        </span>
+        {deliveryState === 'instant' && (
+          <span className="inline-flex items-center gap-0.5 text-success">
+            <Zap className="size-2.5 fill-current shrink-0" aria-hidden="true" />
+            <span>Giao ngay</span>
+          </span>
+        )}
       </div>
 
-      <div className="flex items-center gap-2 mt-auto pt-1">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-auto pt-0.5 tabular-nums">
+        <span className={cn('text-primary-text font-bold', compact ? 'text-sm' : 'text-[15px]')}>
+          {formatPrice(salePrice)}
+        </span>
         {discount > 0 && (
-          <span className="text-sgz-textMuted line-through text-sm">
+          <span className="text-muted-foreground line-through text-xs">
             {formatPrice(originalPrice)}
           </span>
         )}
-        <span className="text-sgz-primary font-bold">{formatPrice(salePrice)}</span>
       </div>
-    </div>
+    </article>
   )
 }

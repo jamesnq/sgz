@@ -1,3 +1,4 @@
+import { hasRole } from '@/access/hasRoles'
 import type { GlobalConfig } from 'payload'
 
 import { revalidateFooter } from './hooks/revalidateFooter'
@@ -6,6 +7,7 @@ export const Footer: GlobalConfig = {
   slug: 'footer',
   access: {
     read: () => true,
+    update: hasRole(['admin']),
   },
   fields: [
     // {

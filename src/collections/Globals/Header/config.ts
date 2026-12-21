@@ -1,3 +1,4 @@
+import { hasRole } from '@/access/hasRoles'
 import type { GlobalConfig } from 'payload'
 
 import { revalidateHeader } from './hooks/revalidateHeader'
@@ -6,6 +7,7 @@ export const Header: GlobalConfig = {
   slug: 'header',
   access: {
     read: () => true,
+    update: hasRole(['admin']),
   },
   fields: [
     // {

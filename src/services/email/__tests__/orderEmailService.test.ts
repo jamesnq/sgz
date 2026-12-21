@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { buildCompletionAuditUpdate, buildOrderCompleteEmailMessage } from '../orderEmailService'
+import {
+  buildCompletionAuditUpdate,
+  buildOrderCompleteEmailMessage,
+  extractOrderDeliveryLines,
+} from '../orderEmailService'
 
 export const isFirstCompletionTransition = (previousStatus: string, nextStatus: string) =>
   previousStatus !== 'COMPLETED' && nextStatus === 'COMPLETED'
@@ -20,7 +24,7 @@ describe('buildOrderCompleteEmailMessage', () => {
     expect(result).toBeNull()
   })
 
-  it('builds a completion email from a populated order', () => {
+  it('builds a completion email from a populated order with fallback delivery line', () => {
     const result = buildOrderCompleteEmailMessage({
       order: {
         id: 42,
@@ -34,6 +38,57 @@ describe('buildOrderCompleteEmailMessage', () => {
 
     expect(result?.to).toEqual(['james@example.com'])
     expect(result?.subject).toContain('#42')
+    expect(result?.text).toContain('chi tiết đơn hàng')
+  })
+
+  it('extracts tableBlock rows from deliveryContent into deliveryLines', () => {
+    const lines = extractOrderDeliveryLines({
+      id: 99,
+      deliveryContent: {
+        root: {
+          type: 'root',
+          children: [
+            {
+              type: 'block',
+              fields: {
+                blockType: 'tableBlock',
+                columns: [{ header: 'Key' }, { header: 'Region' }],
+                rows: [
+                  { cells: [{ content: 'ABCDE-12345' }, { content: 'Global' }] },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      productVariant: { id: 9, name: 'Steam Key' },
+    } as any)
+
+    expect(lines).toEqual(['Key: ABCDE-12345 | Region: Global'])
+  })
+
+  it('falls back to productVariant.fixedStock when deliveryContent is empty', () => {
+    const lines = extractOrderDeliveryLines({
+      id: 100,
+      deliveryContent: null,
+      productVariant: {
+        id: 10,
+        name: 'Offline Account',
+        fixedStock: {
+          root: {
+            type: 'root',
+            children: [
+              {
+                type: 'paragraph',
+                children: [{ text: 'User: sgz_demo | Pass: demo123' }],
+              },
+            ],
+          },
+        },
+      },
+    } as any)
+
+    expect(lines).toEqual(['User: sgz_demo | Pass: demo123'])
   })
 })
 

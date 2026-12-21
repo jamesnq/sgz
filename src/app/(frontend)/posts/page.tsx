@@ -4,21 +4,24 @@ import { unstable_cache } from 'next/cache'
 import { getPayload } from 'payload'
 import PostsPageClient from './page.client'
 
-export const revalidate = 300
+export const dynamic = 'force-dynamic'
 
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import { getServerSideURL } from '@/utilities/getURL'
+import { CANONICAL_BRAND_NAME, normalizeBaseUrl } from '@/utilities/siteEntity'
+
+const serverUrl = normalizeBaseUrl(getServerSideURL())
 
 export const metadata = {
-  title: 'Bài viết | Sub Game Zone',
-  description: 'Tin tức và hướng dẫn game mới nhất từ Sub Game Zone',
+  title: 'Bài viết & Hướng dẫn',
+  description: `Tin tức, kinh nghiệm và hướng dẫn mua game bản quyền mới nhất từ ${CANONICAL_BRAND_NAME}.`,
   alternates: {
-    canonical: `${getServerSideURL()}/posts`,
+    canonical: `${serverUrl}/posts`,
   },
   ...mergeOpenGraph({
-    title: 'Bài viết | Sub Game Zone',
-    description: 'Tin tức và hướng dẫn game mới nhất từ Sub Game Zone',
-    url: `${getServerSideURL()}/posts`,
+    title: `Bài viết & Hướng dẫn | ${CANONICAL_BRAND_NAME}`,
+    description: `Tin tức, kinh nghiệm và hướng dẫn mua game bản quyền mới nhất từ ${CANONICAL_BRAND_NAME}.`,
+    url: `${serverUrl}/posts`,
   }),
 }
 

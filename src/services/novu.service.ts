@@ -4,9 +4,9 @@ import { formatOrderDate } from '@/utilities/formatOrderDate'
 import { orderStatusColors } from '@/utilities/getOrderStatus'
 import { getServerSideURL } from '@/utilities/getURL'
 import { Routes } from '@/utilities/routes'
+import crypto from 'node:crypto'
 import { Novu } from '@novu/api'
 import payloadConfig from '@payload-config'
-import CryptoJS from 'crypto-js'
 import { after } from 'next/server'
 import { getPayload } from 'payload'
 import { discordOrderComponents, discordBotEnabled } from './discord/components'
@@ -193,7 +193,7 @@ const scheduleNotificationAfter = (errorMessage: string, task: () => Promise<voi
  * @returns The hashed subscriber ID
  */
 export function createSubscriberHash(subscriberId: string): string {
-  return CryptoJS.HmacSHA256(subscriberId, config.NOVU_SECRET_KEY).toString(CryptoJS.enc.Hex)
+  return crypto.createHmac('sha256', config.NOVU_SECRET_KEY).update(subscriberId).digest('hex')
 }
 
 /**
@@ -349,22 +349,89 @@ export async function sendOrderUpdateRequiredNotification(
   orderId: number | string,
   subscriberId: string,
 ): Promise<void> {
-  after(async () => {
-    try {
-      await novu.trigger({
-        workflowId: 'order-update',
-        to: {
-          subscriberId: subscriberId.toString(),
-        },
-        payload: {
-          message: 'Vui lòng bổ sung thông tin cho đơn hàng để tiếp tục',
-          subject: `Yêu cầu hành động với đơn hàng #${orderId}`,
-          redirect: Routes.order(orderId),
-        },
-      })
-    } catch (error) {
-      console.error('Error sending order update notification:', error)
-    }
+  scheduleNotificationAfter('Error sending order update notification:', async () => {
+    await novu.trigger({
+      workflowId: 'order-update',
+      to: {
+        subscriberId: subscriberId.toString(),
+      },
+      payload: {
+        message: 'Vui lòng bổ sung thông tin cho đơn hàng để tiếp tục',
+        subject: `Yêu cầu hành động với đơn hàng #${orderId}`,
+        redirect: Routes.order(orderId),
+      },
+    })
+  })
+}
+
+/**
+ * Sends an in-app notification to the customer when their order is completed.
+ */
+export async function sendOrderCompletedUserNotification(
+  orderId: number | string,
+  subscriberId: string,
+  productName?: string,
+): Promise<void> {
+  scheduleNotificationAfter('Error sending user order completed notification:', async () => {
+    await novu.trigger({
+      workflowId: 'order-update',
+      to: {
+        subscriberId: subscriberId.toString(),
+      },
+      payload: {
+        subject: `Đơn hàng #${orderId} đã hoàn thành`,
+        message: productName
+          ? `Đơn hàng "${productName}" đã sẵn sàng. Nhấn để xem thông tin nhận hàng.`
+          : `Đơn hàng #${orderId} đã được hoàn tất. Nhấn để xem thông tin nhận hàng.`,
+        redirect: Routes.order(orderId),
+      },
+    })
+  })
+}
+
+/**
+ * Sends an in-app notification to the customer when an order is refunded to their balance.
+ */
+export async function sendOrderRefundedUserNotification(
+  orderId: number | string,
+  subscriberId: string,
+  amountFormatted: string,
+): Promise<void> {
+  scheduleNotificationAfter('Error sending user order refund notification:', async () => {
+    await novu.trigger({
+      workflowId: 'order-update',
+      to: {
+        subscriberId: subscriberId.toString(),
+      },
+      payload: {
+        subject: `Đơn hàng #${orderId} đã được hoàn tiền`,
+        message: `${amountFormatted} đã được hoàn lại vào số dư tài khoản của bạn.`,
+        redirect: Routes.order(orderId),
+      },
+    })
+  })
+}
+
+/**
+ * Sends an in-app notification to the customer when a PayOS top-up succeeds.
+ */
+export async function sendRechargeSuccessUserNotification(
+  orderCode: string | number,
+  subscriberId: string,
+  amountFormatted: string,
+): Promise<void> {
+  scheduleNotificationAfter('Error sending user recharge success notification:', async () => {
+    await novu.trigger({
+      workflowId: 'order-update',
+      to: {
+        subscriberId: subscriberId.toString(),
+      },
+      payload: {
+        subject: `Nạp tiền thành công (+${amountFormatted})`,
+        message: `Giao dịch nạp #${orderCode} đã được cộng vào số dư tài khoản.`,
+        redirect: Routes.TRANSACTIONS,
+      },
+    })
   })
 }
 

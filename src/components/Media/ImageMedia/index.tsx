@@ -39,7 +39,7 @@ export const ImageMedia: React.FC<MediaProps> = (props) => {
     if (!parsedAlt && filename) {
       parsedAlt = filename.replace(/\.[^/.]+$/, "").replace(/[-_]/g, ' ')
     }
-    alt = parsedAlt
+    alt = altFromProps || parsedAlt
 
     const cacheTag = resource.updatedAt
 

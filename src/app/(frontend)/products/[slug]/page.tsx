@@ -11,8 +11,8 @@ import { Media, Product, ProductVariant } from '@/payload-types'
 import { generateMeta } from '@/utilities/generateMeta'
 import { pick } from '@/utilities/pick'
 import { getProductWhereClause } from '@/utilities/productFilters'
+import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
-import Notification from '../../notification'
 import PageClient from './page.client'
 
 // Keep HTML dynamic so Open Graph metadata can vary by ?variant.
@@ -38,7 +38,9 @@ export default async function Page({ params: paramsPromise }: Args) {
   const { slug = '' } = await paramsPromise
 
   const product = await queryProductBySlug({ slug })
-  if (!product) return <Notification message="Sản phẩm này đã tạm dừng hoặc chưa được mở bán" />
+  if (!product) {
+    notFound()
+  }
 
   return (
     <>
@@ -74,6 +76,13 @@ export async function generateMetadata({
     : searchParams.variant
 
   const product = await queryProductBySlug({ slug })
+  if (!product) {
+    return {
+      title: 'Không tìm thấy sản phẩm',
+      description: 'Sản phẩm này hiện không tồn tại hoặc đã tạm ngừng mở bán.',
+      robots: { index: false, follow: false },
+    }
+  }
   const meta = await generateMeta({ doc: product, variant: variantParam })
   return meta
 }
@@ -108,6 +117,9 @@ const queryProductBySlug = async ({ slug }: { slug: string }) => {
             relatedProducts: true,
             status: true,
             sold: true,
+            minPrice: true,
+            maxPrice: true,
+            maxDiscount: true,
             meta: true,
           },
           req: {
@@ -176,6 +188,10 @@ const queryProductBySlug = async ({ slug }: { slug: string }) => {
               'meta',
             ])
           })
+
+        if (!product.variants.length) {
+          return null
+        }
 
         // Collect all image IDs from variants
         const imageIds = Array.from(
@@ -279,7 +295,7 @@ const queryProductBySlug = async ({ slug }: { slug: string }) => {
     },
     [`product-detail-${slug}-current`], // Cache key based on slug
     {
-      tags: [`products-${slug}`, 'product-detail'],
+      tags: [`products-${slug}`],
       revalidate: 3600, // Cache for 1 hour (matching page revalidate)
     },
   )

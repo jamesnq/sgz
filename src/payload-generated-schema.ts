@@ -86,6 +86,14 @@ export const enum_ai_configuration_provider = pgEnum('enum_ai_configuration_prov
   'gemini',
   'custom',
 ])
+export const enum_site_settings_seasonal_theme = pgEnum('enum_site_settings_seasonal_theme', [
+  'none',
+  'christmas',
+])
+export const enum_site_settings_christmas_options_snow_intensity = pgEnum(
+  'enum_site_settings_christmas_options_snow_intensity',
+  ['low', 'medium', 'high'],
+)
 
 export const media = pgTable(
   'media',
@@ -537,6 +545,8 @@ export const orders = pgTable(
   'orders',
   {
     id: serial('id').primaryKey(),
+    partnerOrderKey: varchar('partner_order_key'),
+    partnerRequestHash: varchar('partner_request_hash'),
     note: jsonb('note'),
     message: jsonb('message'),
     deliveryContent: jsonb('delivery_content'),
@@ -584,6 +594,7 @@ export const orders = pgTable(
       .notNull(),
   },
   (columns) => [
+    uniqueIndex('orders_partner_order_key_idx').on(columns.partnerOrderKey),
     index('orders_ordered_by_idx').on(columns.orderedBy),
     index('orders_product_variant_idx').on(columns.productVariant),
     index('orders_form_submission_idx').on(columns.formSubmission),
@@ -1512,6 +1523,24 @@ export const ai_configuration = pgTable('ai_configuration', {
   createdAt: timestamp('created_at', { mode: 'string', withTimezone: true, precision: 3 }),
 })
 
+export const site_settings = pgTable('site_settings', {
+  id: serial('id').primaryKey(),
+  seasonalTheme: enum_site_settings_seasonal_theme('seasonal_theme').notNull().default('none'),
+  christmasOptions_enableSnow: boolean('christmas_options_enable_snow').default(true),
+  christmasOptions_snowIntensity: enum_site_settings_christmas_options_snow_intensity(
+    'christmas_options_snow_intensity',
+  ).default('medium'),
+  christmasOptions_logoSantaHat: boolean('christmas_options_logo_santa_hat').default(true),
+  promoBanner_enabled: boolean('promo_banner_enabled').default(false),
+  promoBanner_badge: varchar('promo_banner_badge').default('XMAS SALE'),
+  promoBanner_message: varchar('promo_banner_message'),
+  promoBanner_voucherCode: varchar('promo_banner_voucher_code'),
+  promoBanner_ctaLabel: varchar('promo_banner_cta_label'),
+  promoBanner_ctaHref: varchar('promo_banner_cta_href'),
+  updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true, precision: 3 }),
+  createdAt: timestamp('created_at', { mode: 'string', withTimezone: true, precision: 3 }),
+})
+
 export const relations_media = relations(media, () => ({}))
 export const relations_categories = relations(categories, ({ one }) => ({
   meta_image: one(media, {
@@ -2049,6 +2078,7 @@ export const relations_payload_migrations = relations(payload_migrations, () => 
 export const relations_header = relations(header, () => ({}))
 export const relations_footer = relations(footer, () => ({}))
 export const relations_ai_configuration = relations(ai_configuration, () => ({}))
+export const relations_site_settings = relations(site_settings, () => ({}))
 
 type DatabaseSchema = {
   enum_category_groups_sort_products: typeof enum_category_groups_sort_products
@@ -2068,6 +2098,8 @@ type DatabaseSchema = {
   enum_payload_jobs_log_state: typeof enum_payload_jobs_log_state
   enum_payload_jobs_task_slug: typeof enum_payload_jobs_task_slug
   enum_ai_configuration_provider: typeof enum_ai_configuration_provider
+  enum_site_settings_seasonal_theme: typeof enum_site_settings_seasonal_theme
+  enum_site_settings_christmas_options_snow_intensity: typeof enum_site_settings_christmas_options_snow_intensity
   media: typeof media
   categories: typeof categories
   category_groups: typeof category_groups
@@ -2113,6 +2145,7 @@ type DatabaseSchema = {
   header: typeof header
   footer: typeof footer
   ai_configuration: typeof ai_configuration
+  site_settings: typeof site_settings
   relations_media: typeof relations_media
   relations_categories: typeof relations_categories
   relations_category_groups_rels: typeof relations_category_groups_rels
@@ -2158,6 +2191,7 @@ type DatabaseSchema = {
   relations_header: typeof relations_header
   relations_footer: typeof relations_footer
   relations_ai_configuration: typeof relations_ai_configuration
+  relations_site_settings: typeof relations_site_settings
 }
 
 declare module '@payloadcms/db-postgres' {

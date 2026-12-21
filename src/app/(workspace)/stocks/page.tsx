@@ -25,7 +25,7 @@ import * as ExcelJS from 'exceljs'
 
 import { importStocksAction } from '@/app/_actions/importStocksAction'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { cn } from '@/lib/utils'
+import { cn } from '@/utilities/ui'
 import { ProductVariant } from '@/payload-types'
 import { useActionWarper } from '@/utilities/useActionWarper'
 import { Input } from '@/components/ui/input'

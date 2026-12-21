@@ -8,16 +8,6 @@ export const RechargePayosSchema = z.object({
     .min(2000, 'Số tiền nạp tối thiểu là 2000 VND')
     .max(50_000_000, 'Số tiền nạp tối đa là 50.000.000 VND'),
 })
-export const RechargeDoiTheSchema = z.object({
-  telco: z.string().min(1, 'Nhà mạng không được để trống').max(30).trim(),
-  code: z.string().min(1, 'Mã thẻ không được để trống').max(30).trim(),
-  serial: z.string().min(1, 'Số serial không được để trống').max(30).trim(),
-  amount: z.coerce
-    .number()
-    .int('Số tiền nạp phải là số nguyên')
-    .positive('Số tiền nạp phải lớn hơn 0')
-    .max(5_000_000, 'Mệnh giá thẻ tối đa 5.000.000 VND'),
-})
 export const CheckoutSchema = z.object({
   productVariantId: z.coerce.number().int().positive(),
   quantity: z.coerce

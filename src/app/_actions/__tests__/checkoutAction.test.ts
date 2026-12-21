@@ -232,6 +232,29 @@ describe('checkoutWithUser form submission transactionality', () => {
     mocks.checkRateLimit.mockReturnValue({ allowed: true })
   })
 
+  it('charges the partner discounted price and commits the reference with the order', async () => {
+    const harness = makeTxHarness()
+    const payload = makePayload(harness.db)
+    payload.findByID.mockResolvedValue({
+      ...makeProductVariant(), product: { id: 11, status: 'PUBLIC' },
+    })
+    mocks.getPayload.mockResolvedValue(payload)
+    const input = {
+      parsedInput: { ...checkoutInput, shippingFields: { account: 'player-one' } },
+      user: checkoutUser,
+    }
+    const partner = { key: '12:abc', hash: 'hash', discountPercent: 15, expectedTotal: 850 }
+    await expect(checkoutWithUser(input, { partner: { ...partner, expectedTotal: 1 } }))
+      .rejects.toThrow('PRICE_CHANGED')
+    expect(harness.db.transaction).not.toHaveBeenCalled()
+    await checkoutWithUser(input, { partner })
+    expect(harness.state.committedOrders).toMatchObject([{
+      orderedBy: 12, totalPrice: 850, totalDiscount: 350,
+      partnerOrderKey: '12:abc', partnerRequestHash: 'hash',
+    }])
+    expect(harness.state.committedTransactions).toMatchObject([{ user: 12, amount: -850 }])
+  })
+
   it('does not create a form submission before voucher validation succeeds', async () => {
     const harness = makeTxHarness({ lockedVoucherRows: [] })
     const payload = makePayload(harness.db)

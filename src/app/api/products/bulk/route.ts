@@ -229,14 +229,14 @@ export async function POST(req: Request) {
             return;
           }
 
-          let imageId = await processImage(ctx, p.image)
+          const imageId = await processImage(ctx, p.image)
           if (!imageId) {
             addLogEntry(taskId, `⚠️ Dòng ${p.rowNum} (Sản phẩm): Không lấy được ảnh, sản phẩm tạo ở chế độ nháp.`);
           }
           
           const cats = p.categories ? String(p.categories).split(',').map(c => parseInt(c.trim())).filter(c => !isNaN(c) && validCategoryIds.has(c)) : []
           
-          let rawDesc = p.description ? String(p.description).replace(/^["']+=/, '').replace(/["']+$/, '') : ''
+          const rawDesc = p.description ? String(p.description).replace(/^["']+=/, '').replace(/["']+$/, '') : ''
           const descriptionJson = markdownToLexical(rawDesc)
 
           try {
@@ -274,13 +274,13 @@ export async function POST(req: Request) {
              return;
           }
 
-          let imageId = await processImage(ctx, v.image)
+          const imageId = await processImage(ctx, v.image)
           if (!imageId && v.image) {
             addLogEntry(taskId, `⚠️ Dòng ${v.rowNum} (Bản thể ${v.name}): Lỗi tải ảnh, tạo bản thể ko hình.`);
           }
 
-          let rawVDesc = v.description ? String(v.description).replace(/^["']+=/, '').replace(/["']+$/, '') : ''
-          let rawImportant = v.important ? String(v.important).replace(/^["']+=/, '').replace(/["']+$/, '') : ''
+          const rawVDesc = v.description ? String(v.description).replace(/^["']+=/, '').replace(/["']+$/, '') : ''
+          const rawImportant = v.important ? String(v.important).replace(/^["']+=/, '').replace(/["']+$/, '') : ''
 
           try {
             const newVariant = await payload.create({

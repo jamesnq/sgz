@@ -14,7 +14,14 @@ import { getPayload } from 'payload'
 import { ArticleStructuredData } from '@/components/SEO/ArticleStructuredData'
 import { BreadcrumbStructuredData } from '@/components/SEO/BreadcrumbStructuredData'
 import { TableOfContents } from '@/components/TableOfContents'
+import { getServerSideURL } from '@/utilities/getURL'
 import { Routes } from '@/utilities/routes'
+import {
+  CANONICAL_BRAND_NAME,
+  normalizeBaseUrl,
+  stripBrandSuffix,
+  toAbsoluteUrl,
+} from '@/utilities/siteEntity'
 
 type Args = {
   params: Promise<{
@@ -105,22 +112,28 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
 
   if (!post) {
     return {
-      title: 'Bài viết không tồn tại | Sub Game Zone',
+      title: 'Bài viết không tồn tại',
+      robots: { index: false, follow: false },
     }
   }
 
-  const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://subgamezone.com'
+  const serverUrl = normalizeBaseUrl(getServerSideURL())
   const url = `${serverUrl}/posts/${post.slug}`
 
-  // Get image URL for OG tags
-  let imageUrl = ''
-  if (post.image && typeof post.image === 'object' && 'url' in post.image && post.image.url) {
-    const ogUrl = post.image.sizes?.og?.url || post.image.url
-    imageUrl = ogUrl ? `${serverUrl}${ogUrl}` : `${serverUrl}${post.image.url}`
-  }
+  // Prefer post.meta fields and safely resolve absolute/S3 URLs
+  const metaImage =
+    post.meta?.image && typeof post.meta.image === 'object' && 'url' in post.meta.image
+      ? post.meta.image
+      : null
+  const mainImage =
+    post.image && typeof post.image === 'object' && 'url' in post.image ? post.image : null
+  const selectedImage = metaImage || mainImage
+  const rawOgUrl = selectedImage?.sizes?.og?.url || selectedImage?.url || ''
+  const imageUrl = toAbsoluteUrl(rawOgUrl, serverUrl)
 
-  const title = `${post.title} | Sub Game Zone`
-  const description = post.excerpt || undefined
+  const title = stripBrandSuffix(post.meta?.title || post.title)
+  const description = post.meta?.description || post.excerpt || undefined
+  const ogTitle = `${title} | ${CANONICAL_BRAND_NAME}`
 
   return {
     title,
@@ -130,17 +143,17 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
     },
     openGraph: {
       type: 'article',
-      title,
+      title: ogTitle,
       description,
       url,
-      siteName: config.NEXT_PUBLIC_SITE_NAME,
+      siteName: CANONICAL_BRAND_NAME,
       ...(imageUrl ? { images: [{ url: imageUrl }] } : {}),
       ...(post.publishedAt ? { publishedTime: post.publishedAt } : {}),
       ...(post.updatedAt ? { modifiedTime: post.updatedAt } : {}),
     },
     twitter: {
       card: 'summary_large_image',
-      title,
+      title: ogTitle,
       description: description || '',
       ...(imageUrl ? { images: [imageUrl] } : {}),
     },

@@ -10,7 +10,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { useHeaderTheme } from '@/providers/HeaderTheme'
 import { formatPrice } from '@/utilities/formatPrice'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -97,15 +96,10 @@ function StatCard({
 }
 
 export default function AffiliatePageClient() {
-  const { setHeaderTheme } = useHeaderTheme()
   const [data, setData] = useState<AffiliateData | null>(null)
   const [loading, setLoading] = useState(true)
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
 
   const fetchData = useCallback(async (from?: string, to?: string) => {
     setLoading(true)

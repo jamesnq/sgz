@@ -11,6 +11,7 @@ import {
 import type { Form } from '@/payload-types'
 import { discordWebhook, sendNewOrderStaffNotification } from '@/services/novu.service'
 import { autoProcessOrder } from '@/services/orderProcessing'
+import { PartnerError, partnerTotal, validatePartnerFields } from '@/services/partner'
 import { formatPrice } from '@/utilities/formatPrice'
 import { normalizeFormSubmissionData } from '@/utilities/formSubmission'
 import { checkRateLimit, RATE_LIMITS } from '@/utilities/rateLimit'
@@ -45,6 +46,7 @@ export type CheckoutUser = {
 const loadCheckoutVariant = async (
   payload: Payload,
   { productVariantId, quantity, shippingFields }: CheckoutInput,
+  isPartner = false,
 ) => {
   const pv = await payload.findByID({
     collection: 'product-variants',
@@ -88,6 +90,7 @@ const loadCheckoutVariant = async (
       }
     | undefined
 
+  if (isPartner && !pv.form) validatePartnerFields(null, shippingFields as Record<string, unknown>)
   if (pv.form) {
     const form =
       typeof pv.form === 'object'
@@ -103,6 +106,7 @@ const loadCheckoutVariant = async (
       throw new ServerNotification('Vui lòng điền đầy đủ thông tin giao hàng')
     }
 
+    if (isPartner) validatePartnerFields(form, shippingFields as Record<string, unknown>)
     formSubmissionInput = {
       formId: form.id,
       submissionData: normalizeFormSubmissionData(form, shippingFields),
@@ -181,7 +185,10 @@ export const checkoutWithUser = async (
     user: CheckoutUser
   },
   // Server-initiated checkouts (e.g. after a PayOS payment) were already throttled upstream
-  { skipRateLimit = false }: { skipRateLimit?: boolean } = {},
+  { skipRateLimit = false, partner }: {
+    skipRateLimit?: boolean
+    partner?: { key: string; hash: string; discountPercent: number; expectedTotal: number }
+  } = {},
 ) => {
   const { quantity, voucherCode } = parsedInput
 
@@ -195,10 +202,18 @@ export const checkoutWithUser = async (
   }
 
   const payload = await getPayload({ config: payloadConfig })
-  const { pv, formSubmissionInput } = await loadCheckoutVariant(payload, parsedInput)
+  const { pv, formSubmissionInput } = await loadCheckoutVariant(payload, parsedInput, !!partner)
 
   const subTotal = quantity * pv.originalPrice
   let totalPrice = quantity * pv.price
+  if (partner) {
+    if (voucherCode || typeof pv.product !== 'object' || pv.product?.status !== 'PUBLIC' ||
+        !['AVAILABLE', 'ORDER'].includes(pv.status)) {
+      throw new PartnerError(422, 'CHECKOUT_REJECTED')
+    }
+    totalPrice = partnerTotal(pv.price, quantity, partner.discountPercent)
+    if (totalPrice !== partner.expectedTotal) throw new PartnerError(409, 'PRICE_CHANGED')
+  }
   let totalDiscount = subTotal - totalPrice
   let voucherDiscountAmount = 0
   const db = payload.db.drizzle
@@ -297,12 +312,28 @@ export const checkoutWithUser = async (
 
     const [newUser] = await tx
       .update(users)
-      .set({ balance: sql`${users.balance} - ${totalPrice}` })
-      .where(eq(users.id, user.id))
+      .set({ balance: sql`COALESCE(${users.balance}, 0) - ${totalPrice}` })
+      .where(
+        and(
+          eq(users.id, user.id),
+          ...(partner ? [sql`${users.balance} IS NOT NULL`] : []),
+          sql`COALESCE(${users.balance}, 0) >= ${totalPrice}`,
+        ),
+      )
       .returning({ balance: users.balance })
-    if (!newUser) throw new ServerNotification('Không tìm thấy người dùng')
-    const newUserBalance = newUser.balance ?? 0
-    if (newUserBalance < 0) throw new ServerNotification('Số dư không đủ')
+    if (!newUser) {
+      const [existingUser] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, user.id))
+        .limit(1)
+      if (!existingUser) throw new ServerNotification('Không tìm thấy người dùng')
+      throw new ServerNotification('Số dư không đủ')
+    }
+    if (newUser.balance === null || newUser.balance === undefined || newUser.balance < 0) {
+      throw new ServerNotification('Số dư không đủ')
+    }
+    const newUserBalance = newUser.balance
 
     const defaultSupplierId =
       pv.defaultSupplier && typeof pv.defaultSupplier === 'object'
@@ -336,6 +367,7 @@ export const checkoutWithUser = async (
       .insert(orders)
       .values({
         status: 'IN_QUEUE',
+        ...(partner ? { partnerOrderKey: partner.key, partnerRequestHash: partner.hash } : {}),
         orderedBy: user.id,
         productVariant: pv.id,
         formSubmission: formSubmissionId,

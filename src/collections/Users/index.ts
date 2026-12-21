@@ -1,6 +1,6 @@
+import crypto from 'node:crypto'
 import { hasRole } from '@/access/hasRoles'
 import { noOne } from '@/access/noOne'
-import { config } from '@/config'
 import { User } from '@/payload-types'
 import {
   createNovuSubscriber,
@@ -8,7 +8,6 @@ import {
   sendWelcomeNotification,
 } from '@/services/novu.service'
 import { managerGroup } from '@/utilities/constants'
-import CryptoJS from 'crypto-js'
 import { after } from 'next/server'
 import { BeforeReadHook } from 'node_modules/payload/dist/collections/config/types'
 import type { CollectionConfig } from 'payload'
@@ -17,10 +16,6 @@ import { deleteLinkedAccounts } from 'payload-auth-plugin/collection/hooks'
 import { users } from '@/payload-generated-schema'
 import { eq } from '@payloadcms/db-postgres/drizzle'
 import hasRoleOrSelf from './access/hasRoleOrSelf'
-
-export function createChatwootHash(email: string) {
-  return CryptoJS.HmacSHA256(email, config.CHATWOOT_HMAC_TOKEN).toString(CryptoJS.enc.Hex)
-}
 
 async function createNovuSubscriberAndSendWelcome({
   subscriberId,
@@ -63,7 +58,7 @@ export const Users: CollectionConfig = {
       }
       return false
     },
-    create: () => true,
+    create: hasRole(['admin']),
     delete: hasRole(['admin']),
     read: hasRoleOrSelf(managerRoles),
     update: hasRoleOrSelf(managerRoles),
@@ -86,9 +81,14 @@ export const Users: CollectionConfig = {
     ],
     beforeValidate: [
       ({ data, operation }) => {
-        if (operation === 'create' && data && !data.password) {
-          // Generate a strong random password for OAuth created users
-          data.password = CryptoJS.lib.WordArray.random(32).toString()
+        if (operation === 'create' && data) {
+          if (!data.password) {
+            // Generate a 256-bit CSPRNG password for OAuth/OTP created users
+            data.password = crypto.randomBytes(32).toString('hex')
+          }
+          if (data.balance === undefined || data.balance === null) {
+            data.balance = 0
+          }
         }
         return data
       },
@@ -109,13 +109,6 @@ export const Users: CollectionConfig = {
             if (novuResult) userUpdate.novuHash = createSubscriberHash(doc.id.toString())
           }
         } catch { /* Novu failure should not block auth */ }
-
-        try {
-          if (!doc.chatwootHash) {
-            const chatwootHash = createChatwootHash(doc.email)
-            if (chatwootHash) userUpdate.chatwootHash = chatwootHash
-          }
-        } catch { /* Chatwoot failure should not block auth */ }
 
         // Persist side-effect updates if any
         if (Object.keys(userUpdate).length > 0) {
@@ -145,7 +138,7 @@ export const Users: CollectionConfig = {
     useSessions: false,
     tokenExpiration: 60 * 60 * 24 * 30,
     maxLoginAttempts: 5,
-    lockTime: 5000,
+    lockTime: 15 * 60 * 1000,
     // verify: {
     //   generateEmailSubject() {
     //     return `Xác thực tài khoản`
@@ -259,7 +252,7 @@ export const Users: CollectionConfig = {
       type: 'select',
       options: userRoles.map((role) => ({ label: role.toUpperCase(), value: role })),
       access: {
-        create: () => true,
+        create: hasRole(['admin']),
         update: hasRole(['admin']),
       },
       hooks: {

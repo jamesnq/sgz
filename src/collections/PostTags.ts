@@ -24,6 +24,6 @@ export const PostTags: CollectionConfig = {
       type: 'text',
       required: true,
     },
-    ...slugField(),
+    ...slugField('title'),
   ],
 }

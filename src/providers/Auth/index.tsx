@@ -76,15 +76,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (errors) throw new Error(errors[0].message)
       setUser(user)
       setStatus('loggedIn')
-      if (user) {
-        // @ts-expect-error ignore
-        window.$chatwoot.reset()
-        // @ts-expect-error ignore
-        window.$chatwoot.setUser(user?.email, {
-          email: user?.email,
-          name: user?.email.split('@')[0],
-        })
-      }
       return user
     } catch (e: any) {
       if (e.message.includes('email or password'))
@@ -105,11 +96,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.ok) {
         setUser(null)
-
         setStatus('loggedOut')
         router.push('/')
-        //@ts-expect-error ignore
-        window.$chatwoot.reset()
       } else {
         throw new Error('An error occurred while attempting to logout.')
       }
@@ -141,19 +129,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [])
 
-  // Fetch on initial mount
+  // Fetch on mount and when pathname changes (single deduplicated effect)
   useEffect(() => {
-    fetchMe()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Re-fetch when pathname changes (navigation between pages)
-  useEffect(() => {
-    if (pathname != prevPathname.current) {
+    if (pathname !== prevPathname.current) {
       prevPathname.current = pathname
       fetchMe()
     }
-  }, [pathname, prevPathname, fetchMe])
+  }, [pathname, fetchMe])
 
   const forgotPassword = useCallback<ForgotPassword>(async (args) => {
     try {

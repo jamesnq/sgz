@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => {
     after: vi.fn(),
     checkoutWithUser: vi.fn(),
     discordWebhook: vi.fn(),
+    sendRechargeSuccessUserNotification: vi.fn(),
     getPayload: vi.fn(),
     payos,
     PayOS: vi.fn(function PayOS() {
@@ -48,6 +49,7 @@ vi.mock('@/config', () => ({
 
 vi.mock('@/services/novu.service', () => ({
   discordWebhook: mocks.discordWebhook,
+  sendRechargeSuccessUserNotification: mocks.sendRechargeSuccessUserNotification,
 }))
 
 vi.mock('@payloadcms/db-postgres/drizzle', async (importOriginal) => ({
@@ -278,6 +280,26 @@ describe('PaymentService PayOS webhook idempotency', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.after.mockImplementation(() => undefined)
+  })
+
+  it('acknowledges signed bot orders without crediting website balance', async () => {
+    const payload = makePayload()
+    payload.find.mockResolvedValue({ docs: [] })
+    mocks.getPayload.mockResolvedValue(payload)
+    mocks.payos.verifyPaymentWebhookData.mockReturnValue({
+      ...makePayosWebhookData(), orderCode: 8_000_000_000_000_001, description: 'SGZBOT XardGames4',
+    })
+    await expect(new PaymentService().webhookHandle({})).resolves.toBe('ok')
+    expect(payload.db.drizzle.transaction).not.toHaveBeenCalled()
+    expect(payload.update).not.toHaveBeenCalled()
+  })
+
+  it('still rejects unknown website payments', async () => {
+    const payload = makePayload()
+    payload.find.mockResolvedValue({ docs: [] })
+    mocks.getPayload.mockResolvedValue(payload)
+    mocks.payos.verifyPaymentWebhookData.mockReturnValue(makePayosWebhookData())
+    await expect(new PaymentService().webhookHandle({})).rejects.toThrow('Recharge not found')
   })
 
   it('credits balance only once when the same successful webhook is delivered twice', async () => {

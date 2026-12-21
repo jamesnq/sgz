@@ -1,7 +1,9 @@
-import type { Product } from '@/payload-types'
+import type { Media, Post, Product } from '@/payload-types'
+import { getProductWhereClause } from '@/utilities/productFilters'
+import { escapeXml, normalizeBaseUrl, toAbsoluteUrl } from '@/utilities/siteEntity'
 import configPromise from '@payload-config'
-import { getPayload } from 'payload'
 import { unstable_cache } from 'next/cache'
+import { getPayload } from 'payload'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,176 +15,226 @@ interface SitemapEntry {
   images: Array<{ url: string; title: string; caption: string }>
 }
 
-const getSitemapEntries = unstable_cache(
-  async (siteUrl: string) => {
-    const payload = await getPayload({ config: configPromise })
+async function fetchAllPublicProducts(payload: Awaited<ReturnType<typeof getPayload>>) {
+  const allDocs: Array<Pick<Product, 'slug' | 'name' | 'image' | 'updatedAt' | 'createdAt'>> = []
+  let page = 1
+  const limit = 200
 
-    // Fetch all published products with their media
-    const productsResponse = await payload.find({
+  while (page <= 50) {
+    const res = await payload.find({
       collection: 'products',
-      where: {
-        status: {
-          not_equals: 'PRIVATE',
-        },
-      },
+      where: getProductWhereClause(),
       depth: 1,
-      limit: 1000,
+      limit,
+      page,
       overrideAccess: true,
+      select: {
+        slug: true,
+        name: true,
+        image: true,
+        updatedAt: true,
+        createdAt: true,
+      },
     })
 
-    const products = productsResponse.docs || []
+    allDocs.push(...res.docs)
+    if (!res.hasNextPage) break
+    page += 1
+  }
 
-  // Create sitemap entries for products with image data
-  const productEntries = products.map((product: Product) => {
-    const entry: SitemapEntry = {
-      url: `${siteUrl}/products/${product.slug}`,
-      lastModified: new Date(product.updatedAt || product.createdAt).toISOString(),
-      changeFrequency: 'daily',
-      priority: 0.8,
-      images: [],
-    }
+  return allDocs
+}
 
-    const hasProductImage =
-      product.image &&
-      typeof product.image === 'object' &&
-      'url' in product.image &&
-      product.image.url
+async function fetchAllPublishedPosts(payload: Awaited<ReturnType<typeof getPayload>>) {
+  const allDocs: Array<Pick<Post, 'slug' | 'title' | 'image' | 'updatedAt' | 'createdAt'>> = []
+  let page = 1
+  const limit = 200
 
-    if (hasProductImage) {
-      let imageUrl = (product.image as any).url as string || ''
+  while (page <= 50) {
+    const res = await payload.find({
+      collection: 'posts',
+      where: { _status: { equals: 'published' } },
+      depth: 1,
+      limit,
+      page,
+      overrideAccess: true,
+      select: {
+        slug: true,
+        title: true,
+        image: true,
+        updatedAt: true,
+        createdAt: true,
+      },
+    })
 
-      if (imageUrl && !imageUrl.startsWith('http')) {
-        imageUrl = `${siteUrl}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`
-      }
+    allDocs.push(...res.docs)
+    if (!res.hasNextPage) break
+    page += 1
+  }
 
-      const title = product.name || 'Product Image'
-      const caption = ''
+  return allDocs
+}
 
-      entry.images.push({
-        url: imageUrl,
-        title,
-        caption,
+const getSitemapEntries = unstable_cache(
+  async (rawSiteUrl: string) => {
+    const siteUrl = normalizeBaseUrl(rawSiteUrl)
+    const payload = await getPayload({ config: configPromise })
+
+    const [products, posts] = await Promise.all([
+      fetchAllPublicProducts(payload),
+      fetchAllPublishedPosts(payload),
+    ])
+
+    const productEntries: SitemapEntry[] = products
+      .filter((product) => Boolean(product.slug))
+      .map((product) => {
+        const entry: SitemapEntry = {
+          url: `${siteUrl}/products/${product.slug}`,
+          lastModified: new Date(product.updatedAt || product.createdAt).toISOString(),
+          changeFrequency: 'daily',
+          priority: 0.8,
+          images: [],
+        }
+
+        const media = product.image as Media | number | null | undefined
+        if (media && typeof media === 'object' && media.url) {
+          const imageUrl = toAbsoluteUrl(media.url, siteUrl)
+          if (imageUrl) {
+            entry.images.push({
+              url: imageUrl,
+              title: product.name || 'SubGameZone',
+              caption: '',
+            })
+          }
+        }
+
+        return entry
       })
-    }
 
-    return entry
-  })
+    const postEntries: SitemapEntry[] = posts
+      .filter((post) => Boolean(post.slug))
+      .map((post) => {
+        const entry: SitemapEntry = {
+          url: `${siteUrl}/posts/${post.slug}`,
+          lastModified: new Date(post.updatedAt || post.createdAt).toISOString(),
+          changeFrequency: 'weekly',
+          priority: 0.7,
+          images: [],
+        }
 
-  // Fetch posts
-  const postsResponse = await payload.find({
-    collection: 'posts',
-    where: { _status: { equals: 'published' } },
-    depth: 1,
-    limit: 500,
-    overrideAccess: true,
-  })
+        const media = post.image as Media | number | null | undefined
+        if (media && typeof media === 'object' && media.url) {
+          const imageUrl = toAbsoluteUrl(media.url, siteUrl)
+          if (imageUrl) {
+            entry.images.push({
+              url: imageUrl,
+              title: post.title || 'SubGameZone',
+              caption: '',
+            })
+          }
+        }
 
-  const postEntries = (postsResponse.docs || []).map((post: any) => {
-    const entry: SitemapEntry = {
-      url: `${siteUrl}/posts/${post.slug}`,
-      lastModified: new Date(post.updatedAt || post.createdAt).toISOString(),
-      changeFrequency: 'weekly',
-      priority: 0.7,
-      images: [],
-    }
-
-    if (post.image && typeof post.image === 'object' && post.image.url) {
-      let imageUrl = post.image.url
-      if (imageUrl && !imageUrl.startsWith('http')) {
-        imageUrl = `${siteUrl}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`
-      }
-      entry.images.push({
-        url: imageUrl,
-        title: post.title || 'Post Image',
-        caption: '',
+        return entry
       })
-    }
-    return entry
-  })
 
-  // Add static pages with appropriate priorities
-  const staticPages: SitemapEntry[] = [
-    {
-      url: `${siteUrl}`,
-      lastModified: new Date().toISOString(),
-      changeFrequency: 'daily',
-      priority: 1.0,
-      images: [],
-    },
-    {
-      url: `${siteUrl}/info/about`,
-      lastModified: new Date().toISOString(),
-      changeFrequency: 'monthly',
-      priority: 0.6,
-      images: [],
-    },
-    {
-      url: `${siteUrl}/info/contact`,
-      lastModified: new Date().toISOString(),
-      changeFrequency: 'monthly',
-      priority: 0.5,
-      images: [],
-    },
-    {
-      url: `${siteUrl}/info/terms`,
-      lastModified: new Date().toISOString(),
-      changeFrequency: 'yearly',
-      priority: 0.4,
-      images: [],
-    },
-    {
-      url: `${siteUrl}/info/privacy`,
-      lastModified: new Date().toISOString(),
-      changeFrequency: 'yearly',
-      priority: 0.4,
-      images: [],
-    },
-  ]
+    const now = new Date().toISOString()
+    const staticPages: SitemapEntry[] = [
+      { url: `${siteUrl}/`, lastModified: now, changeFrequency: 'daily', priority: 1.0, images: [] },
+      {
+        url: `${siteUrl}/products`,
+        lastModified: now,
+        changeFrequency: 'daily',
+        priority: 0.9,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/posts`,
+        lastModified: now,
+        changeFrequency: 'weekly',
+        priority: 0.8,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/info/about`,
+        lastModified: now,
+        changeFrequency: 'monthly',
+        priority: 0.6,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/info/warranty`,
+        lastModified: now,
+        changeFrequency: 'monthly',
+        priority: 0.7,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/info/faq`,
+        lastModified: now,
+        changeFrequency: 'monthly',
+        priority: 0.7,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/info/contact`,
+        lastModified: now,
+        changeFrequency: 'monthly',
+        priority: 0.6,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/info/terms`,
+        lastModified: now,
+        changeFrequency: 'yearly',
+        priority: 0.4,
+        images: [],
+      },
+      {
+        url: `${siteUrl}/info/privacy`,
+        lastModified: now,
+        changeFrequency: 'yearly',
+        priority: 0.4,
+        images: [],
+      },
+    ]
 
-  // Combine all entries
-  const entries = [...staticPages, ...productEntries, ...postEntries]
+    const entries = [...staticPages, ...productEntries, ...postEntries]
 
-  // Generate the XML with image support
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"
-        xmlns:xhtml="http://www.w3.org/1999/xhtml"
-        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
-        xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
-  ${entries
-    .map((entry) => {
-      return `<url>
-    <loc>${entry.url}</loc>
-    <lastmod>${entry.lastModified}</lastmod>
-    <changefreq>${entry.changeFrequency}</changefreq>
-    <priority>${entry.priority}</priority>
-    ${entry.images
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${entries
+  .map(
+    (entry) => `  <url>
+    <loc>${escapeXml(entry.url)}</loc>
+    <lastmod>${escapeXml(entry.lastModified)}</lastmod>
+    <changefreq>${escapeXml(entry.changeFrequency)}</changefreq>
+    <priority>${entry.priority}</priority>${entry.images
       .map(
-        (image) => `<image:image>
-      <image:loc>${image.url}</image:loc>
-      ${image.title ? `<image:title><![CDATA[${image.title}]]></image:title>` : ''}
-      ${image.caption ? `<image:caption><![CDATA[${image.caption}]]></image:caption>` : ''}
+        (image) => `
+    <image:image>
+      <image:loc>${escapeXml(image.url)}</image:loc>${
+        image.title ? `\n      <image:title><![CDATA[${image.title.replaceAll(']]>', ']]]]><![CDATA[>')}]]></image:title>` : ''
+      }
     </image:image>`,
       )
       .join('')}
-  </url>`
-    })
-    .join('')}
+  </url>`,
+  )
+  .join('\n')}
 </urlset>`
-
-    return xml
   },
-  ['server-sitemap-xml'],
-  { revalidate: 3600, tags: ['products', 'posts-list'] },
+  ['server-sitemap-xml-v2'],
+  { revalidate: 3600, tags: ['products-sitemap', 'posts-list'] },
 )
 
 export async function GET(): Promise<Response> {
-  const siteUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
+  const siteUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://subgamezone.com'
   const xml = await getSitemapEntries(siteUrl)
 
   return new Response(xml, {
     headers: {
-      'Content-Type': 'application/xml',
+      'Content-Type': 'application/xml; charset=utf-8',
       'Cache-Control': 'public, max-age=3600, s-maxage=3600',
     },
   })

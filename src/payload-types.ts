@@ -131,11 +131,13 @@ export interface Config {
     header: Header;
     footer: Footer;
     'ai-configuration': AiConfiguration;
+    'site-settings': SiteSetting;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     'ai-configuration': AiConfigurationSelect<false> | AiConfigurationSelect<true>;
+    'site-settings': SiteSettingsSelect<false> | SiteSettingsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -415,6 +417,8 @@ export interface Stock {
  */
 export interface Order {
   id: number;
+  partnerOrderKey?: string | null;
+  partnerRequestHash?: string | null;
   /**
    * Internal note only admin and staff can see
    */
@@ -1516,6 +1520,8 @@ export interface ProductVariantSuppliesSelect<T extends boolean = true> {
  * via the `definition` "orders_select".
  */
 export interface OrdersSelect<T extends boolean = true> {
+  partnerOrderKey?: T;
+  partnerRequestHash?: T;
   note?: T;
   message?: T;
   deliveryContent?: T;
@@ -1850,6 +1856,37 @@ export interface AiConfiguration {
   createdAt?: string | null;
 }
 /**
+ * Bật/tắt giao diện mùa vụ (Giáng Sinh) và thanh thông báo khuyến mãi toàn trang.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-settings".
+ */
+export interface SiteSetting {
+  id: number;
+  seasonalTheme: 'none' | 'christmas';
+  christmasOptions?: {
+    enableSnow?: boolean | null;
+    snowIntensity?: ('low' | 'medium' | 'high') | null;
+    logoSantaHat?: boolean | null;
+  };
+  promoBanner?: {
+    enabled?: boolean | null;
+    badge?: string | null;
+    /**
+     * Ngắn gọn dưới 90 ký tự để hiển thị đẹp trên điện thoại.
+     */
+    message?: string | null;
+    voucherCode?: string | null;
+    ctaLabel?: string | null;
+    /**
+     * Ví dụ: /products
+     */
+    ctaHref?: string | null;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "header_select".
  */
@@ -1876,6 +1913,33 @@ export interface AiConfigurationSelect<T extends boolean = true> {
   baseUrl?: T;
   apiKey?: T;
   model?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "site-settings_select".
+ */
+export interface SiteSettingsSelect<T extends boolean = true> {
+  seasonalTheme?: T;
+  christmasOptions?:
+    | T
+    | {
+        enableSnow?: T;
+        snowIntensity?: T;
+        logoSantaHat?: T;
+      };
+  promoBanner?:
+    | T
+    | {
+        enabled?: T;
+        badge?: T;
+        message?: T;
+        voucherCode?: T;
+        ctaLabel?: T;
+        ctaHref?: T;
+      };
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

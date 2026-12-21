@@ -32,7 +32,6 @@ import { formatTimeAgo } from '@/utilities/formatTimeAgo'
 import { getOrderStatus } from '@/utilities/getOrderStatus'
 import { cn } from '@/utilities/ui'
 import { hasText } from '@payloadcms/richtext-lexical/shared'
-import { motion } from 'framer-motion'
 import { ArrowRightLeft, Bot, Pencil } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
@@ -151,11 +150,8 @@ export const OrderItem = memo(({ order, handleDragStart, dropOnly }: OrderItemPr
 
   return (
     <>
-      <motion.div
-        layout
-        layoutId={order.id.toString()}
+      <div
         draggable={!dropOnly && !isUpdating}
-        // @ts-expect-error ignore
         onDragStart={(e) => !dropOnly && !isUpdating && handleDragStart(e, order)}
       >
         <Card
@@ -199,7 +195,7 @@ export const OrderItem = memo(({ order, handleDragStart, dropOnly }: OrderItemPr
             </div>
           </CardHeader>
           <CardContent className="p-3 pt-0">
-            <motion.div layout="position" className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1">
               {productName && <span className="text-xs line-clamp-2">{productName}</span>}
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">{order.quantity}x</span>
@@ -221,10 +217,10 @@ export const OrderItem = memo(({ order, handleDragStart, dropOnly }: OrderItemPr
                   </div>
                 </>
               )}
-            </motion.div>
+            </div>
           </CardContent>
         </Card>
-      </motion.div>
+      </div>
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetContent
           style={{ maxWidth: 'none' }}

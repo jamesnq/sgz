@@ -12,7 +12,13 @@ const redirects = async () => {
     source: '/:path((?!ie-incompatible.html$).*)', // all pages except the incompatibility page
   }
 
-  const redirects = [internetExplorerRedirect]
+  const sitemapRedirect = {
+    source: '/sitemap.xml',
+    destination: '/server-sitemap.xml',
+    permanent: true,
+  }
+
+  const redirects = [internetExplorerRedirect, sitemapRedirect]
 
   return redirects
 }

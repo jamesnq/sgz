@@ -92,12 +92,12 @@ export const BulkAddModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
 
   const parseLogs = (logs: string[]) => {
     return logs.map((log) => {
-      let severity = log.startsWith('❌') ? 'Lỗi (Error)' : log.startsWith('⚠️') ? 'Phân vân (Warn)' : 'Thông tin';
-      let sevClass = log.startsWith('❌') ? 'text-red-600 bg-red-50 dark:bg-red-900/30' : log.startsWith('⚠️') ? 'text-orange-600 bg-orange-50 dark:bg-orange-900/30' : 'text-blue-600 bg-blue-50 dark:bg-blue-900/30';
+      const severity = log.startsWith('❌') ? 'Lỗi (Error)' : log.startsWith('⚠️') ? 'Phân vân (Warn)' : 'Thông tin';
+      const sevClass = log.startsWith('❌') ? 'text-red-600 bg-red-50 dark:bg-red-900/30' : log.startsWith('⚠️') ? 'text-orange-600 bg-orange-50 dark:bg-orange-900/30' : 'text-blue-600 bg-blue-50 dark:bg-blue-900/30';
       
       let lineStr = '-';
       let typeStr = 'Chung';
-      let msg = log.replace(/^[❌⚠️]\s*/, '');
+      const msg = log.replace(/^[❌⚠️]\s*/, '');
       
       const match = msg.match(/(?:Dòng|Row)\s*(\d+)/i);
       if (match && match[1]) lineStr = match[1];
@@ -212,6 +212,7 @@ export const BulkAddModal: React.FC<{ onClose: () => void }> = ({ onClose }) => 
           )}
 
           {!taskId && (
+            // eslint-disable-next-line @next/next/no-html-link-for-pages -- API file download requires native <a>
             <a 
               href="/api/products/bulk/template" 
               className="text-blue-500 hover:text-blue-600 underline text-sm font-medium mt-2"

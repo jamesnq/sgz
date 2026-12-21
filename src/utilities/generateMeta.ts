@@ -7,6 +7,12 @@ import { ogDefaultImage, SITE_DESCRIPTION } from './constants'
 import { formatPrice } from './formatPrice'
 import { getServerSideURL } from './getURL'
 import { mergeOpenGraph } from './mergeOpenGraph'
+import {
+  CANONICAL_BRAND_NAME,
+  normalizeBaseUrl,
+  stripBrandSuffix,
+  toAbsoluteUrl,
+} from './siteEntity'
 import { textOnly } from '@/components/RichText/textOnly'
 
 type MetadataImage = {
@@ -28,16 +34,14 @@ const isUnsupportedSocialImage = (url?: string | null, type?: string | null) => 
  * @returns A complete URL string for the image
  */
 const getImage = (image?: Media | Config['db']['defaultIDType'] | null): MetadataImage => {
-  const serverUrl = getServerSideURL()
-  const fallbackUrl = ogDefaultImage.startsWith('http')
-    ? ogDefaultImage
-    : serverUrl + ogDefaultImage
+  const serverUrl = normalizeBaseUrl(getServerSideURL())
+  const fallbackUrl = toAbsoluteUrl(ogDefaultImage, serverUrl)
   const fallbackImage = {
     url: fallbackUrl,
     secureUrl: fallbackUrl,
     width: 1200,
     height: 630,
-    alt: config.NEXT_PUBLIC_SITE_NAME,
+    alt: CANONICAL_BRAND_NAME,
     type: 'image/png',
   }
 
@@ -66,13 +70,13 @@ const getImage = (image?: Media | Config['db']['defaultIDType'] | null): Metadat
     )
     if (!candidate?.url) return fallbackImage
 
-    const imageUrl = candidate.url.startsWith('http') ? candidate.url : serverUrl + candidate.url
+    const imageUrl = toAbsoluteUrl(candidate.url, serverUrl)
     return {
       url: imageUrl,
       secureUrl: imageUrl,
       width: candidate.width,
       height: candidate.height,
-      alt: image.alt || config.NEXT_PUBLIC_SITE_NAME,
+      alt: image.alt || CANONICAL_BRAND_NAME,
       type: candidate.type || undefined,
     }
   }
@@ -94,13 +98,15 @@ const getVariantID = (variant?: string | number | null): string | null => {
  * @returns Standard Metadata object with default values
  */
 export const defaultMetadata = (): Metadata => {
-  const serverUrl = getServerSideURL()
+  const serverUrl = normalizeBaseUrl(getServerSideURL())
   const defaultImage = getImage()
-  const title = config.NEXT_PUBLIC_SITE_NAME
+  const title = `${CANONICAL_BRAND_NAME} - Key Steam, tài khoản Steam Offline, nạp game`
   const description = SITE_DESCRIPTION
 
   return {
-    title,
+    title: {
+      absolute: title,
+    },
     description,
     alternates: {
       canonical: serverUrl,
@@ -153,7 +159,7 @@ interface GenerateMetaArgs {
  * @returns Metadata object with title, description and OpenGraph data
  */
 export const generateMeta = async ({ doc, variant }: GenerateMetaArgs): Promise<Metadata> => {
-  const serverUrl = getServerSideURL()
+  const serverUrl = normalizeBaseUrl(getServerSideURL())
   if (!doc) {
     return defaultMetadata()
   }
@@ -168,21 +174,27 @@ export const generateMeta = async ({ doc, variant }: GenerateMetaArgs): Promise<
         ) as ProductVariant | undefined)
       : undefined
 
-  // Determine the appropriate image to use
-  // Payload CMS SEO plugin allows a custom image override in `meta.image`
-  const ogImage = getImage(
-    productVariant?.meta?.image || productVariant?.image || doc.meta?.image || doc.image,
-  )
+  // Generate the URL path
+  const urlPath = Array.isArray(doc.slug) ? doc.slug.join('/') : doc.slug || ''
+  const canonicalUrl = `${serverUrl}/products/${urlPath}`
+  const pageUrl = `${canonicalUrl}${productVariant ? `?variant=${encodeURIComponent(String(productVariant.id))}` : ''}`
 
-  // Determine the title
-  let title = `${productVariant?.name || doc.name || ''} | ${config.NEXT_PUBLIC_SITE_NAME}`
+  // When urlPath exists, omit openGraph.images so Next.js natively attaches the sibling
+  // dynamic 1200x630 PNG `opengraph-image.tsx` route with its generated metadata URL.
+  const fallbackOgImage = urlPath
+    ? undefined
+    : getImage(productVariant?.meta?.image || productVariant?.image || doc.meta?.image || doc.image)
+
+  // Determine the title WITHOUT duplicating the brand suffix (layout title.template appends it once)
+  let title = stripBrandSuffix(productVariant?.name || doc.name || '')
   if (productVariant?.meta?.title) {
-    title = productVariant.meta.title
+    title = stripBrandSuffix(productVariant.meta.title)
   } else if (doc.meta?.title) {
+    const cleanDocMetaTitle = stripBrandSuffix(doc.meta.title)
     title =
-      productVariant && !doc.meta.title.toLowerCase().includes(productVariant.name.toLowerCase())
-        ? `${productVariant.name} - ${doc.meta.title}`
-        : doc.meta.title
+      productVariant && !cleanDocMetaTitle.toLowerCase().includes(productVariant.name.toLowerCase())
+        ? `${productVariant.name} - ${cleanDocMetaTitle}`
+        : cleanDocMetaTitle
   }
 
   // Generate description based on whether we have a variant or not
@@ -202,22 +214,22 @@ export const generateMeta = async ({ doc, variant }: GenerateMetaArgs): Promise<
     description = description.substring(0, 157) + '...'
   }
 
-  // Generate the URL path
-  const urlPath = Array.isArray(doc.slug) ? doc.slug.join('/') : doc.slug || ''
-  const canonicalUrl = `${serverUrl}/products/${urlPath}`
-  const pageUrl = `${canonicalUrl}${productVariant ? `?variant=${encodeURIComponent(String(productVariant.id))}` : ''}`
+  const ogTitle = title ? `${title} | ${CANONICAL_BRAND_NAME}` : CANONICAL_BRAND_NAME
 
   return {
     title,
     description,
     alternates: {
-      canonical: pageUrl,
+      canonical: canonicalUrl,
     },
-    ...mergeOpenGraph({
-      title,
-      description,
-      images: [ogImage],
-      url: pageUrl,
-    }),
+    ...mergeOpenGraph(
+      {
+        title: ogTitle,
+        description,
+        ...(fallbackOgImage ? { images: [fallbackOgImage] } : {}),
+        url: pageUrl,
+      },
+      { omitDefaultImages: Boolean(urlPath) },
+    ),
   }
 }

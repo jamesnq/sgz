@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master, dev]
+  push:
+    branches: [master, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: '24'
+  PNPM_VERSION: '10.33.0'
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  quality:
+    name: Typecheck, Lint, Test & Patch Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify payload-auth-plugin security patch
+        run: |
+          node scripts/verify-payload-auth-patch.js
+          node scripts/patch-payload-auth.js
+          node scripts/verify-payload-auth-patch.js
+
+      - name: TypeScript typecheck
+        env:
+          SKIP_ENV_VALIDATION: '1'
+        run: pnpm exec tsc --noEmit
+
+      - name: ESLint
+        run: pnpm run lint
+
+      - name: Unit tests (Vitest)
+        run: pnpm run test
+
+  security:
+    name: Security & Secrets Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure no .env files are tracked in git
+        run: |
+          TRACKED_ENV=$(git ls-files '.env' '.env.*' '*.env' ':!.env.example')
+          if [ -n "$TRACKED_ENV" ]; then
+            echo "::error::Tracked env file(s) detected:"
+            echo "$TRACKED_ENV"
+            exit 1
+          fi
+          echo "No tracked secret env files found."
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Audit production dependencies (advisory)
+        continue-on-error: true
+        run: pnpm audit --prod --audit-level=high

@@ -9,7 +9,7 @@ import {
 import { authenticated } from '@/access/authenticated'
 import { hasRole, isAutoProcessActor, userHasRole } from '@/access/hasRoles'
 import { noOne } from '@/access/noOne'
-import { transactions, users } from '@/payload-generated-schema'
+import { orders, transactions, users } from '@/payload-generated-schema'
 import { Order } from '@/payload-types'
 import {
   buildCompletionAuditUpdate,
@@ -20,6 +20,8 @@ import {
 import {
   discordWebhook,
   sendOrderCompletedStaffNotification,
+  sendOrderCompletedUserNotification,
+  sendOrderRefundedUserNotification,
   sendOrderUpdateRequiredNotification,
   sendOrderUserUpdatedStaffNotification,
 } from '@/services/novu.service'
@@ -165,9 +167,60 @@ const notificationUpdateHook: CollectionAfterChangeHook<Order> = async ({
         req,
         `Failed to run completion side effects for order #${doc.id}`,
         async () => {
+          let populatedOrder: Order = doc
+          const needsPopulate =
+            typeof doc.orderedBy !== 'object' ||
+            doc.orderedBy === null ||
+            typeof doc.productVariant !== 'object' ||
+            doc.productVariant === null
+
+          if (needsPopulate) {
+            try {
+              const fetched = await req.payload.findByID({
+                collection: 'orders',
+                id: doc.id,
+                depth: 1,
+                overrideAccess: true,
+              })
+              if (fetched) {
+                populatedOrder = fetched
+              }
+            } catch (error) {
+              req.payload.logger.error({
+                err: error,
+                message: `Failed to populate order #${doc.id} for completion notifications`,
+              })
+            }
+          }
+
+          const orderedById =
+            typeof populatedOrder.orderedBy === 'object' && populatedOrder.orderedBy !== null
+              ? populatedOrder.orderedBy.id
+              : populatedOrder.orderedBy
+          const productVariantName =
+            typeof populatedOrder.productVariant === 'object' &&
+            populatedOrder.productVariant !== null
+              ? populatedOrder.productVariant.name
+              : undefined
+
+          if (orderedById) {
+            try {
+              await sendOrderCompletedUserNotification(
+                populatedOrder.id,
+                String(orderedById),
+                productVariantName,
+              )
+            } catch (error) {
+              req.payload.logger.error({
+                err: error,
+                message: `Failed to send Novu completion notification for order #${doc.id}`,
+              })
+            }
+          }
+
           try {
             await sendOrderCompletedUserEmail({
-              order: doc,
+              order: populatedOrder,
               send: (message) => orderCompletionEmailService.send(message),
             })
           } catch (error) {
@@ -180,7 +233,7 @@ const notificationUpdateHook: CollectionAfterChangeHook<Order> = async ({
           try {
             const currentUser = req.user
             const actorId = currentUser && typeof currentUser === 'object' ? currentUser.id : undefined
-            const auditUpdate = buildCompletionAuditUpdate(doc, actorId)
+            const auditUpdate = buildCompletionAuditUpdate(populatedOrder, actorId)
 
             if (auditUpdate) {
               await req.payload.update({
@@ -202,6 +255,20 @@ const notificationUpdateHook: CollectionAfterChangeHook<Order> = async ({
       )
     }
 
+    if (previousDoc.status !== 'REFUND' && doc.status === 'REFUND') {
+      const orderedById =
+        typeof doc.orderedBy === 'object' && doc.orderedBy !== null
+          ? doc.orderedBy.id
+          : doc.orderedBy
+      if (orderedById) {
+        await sendOrderRefundedUserNotification(
+          doc.id,
+          String(orderedById),
+          formatPrice(Number(doc.totalPrice || 0)),
+        )
+      }
+    }
+
     if (doc.status === 'COMPLETED' && previousDoc.status !== 'COMPLETED') {
       if (!isAutoProcessUser) {
         await sendOrderCompletedStaffNotification(doc)
@@ -212,6 +279,7 @@ const notificationUpdateHook: CollectionAfterChangeHook<Order> = async ({
 
 const refundHook: FieldHook<Order> = async ({
   data,
+  originalDoc,
   value,
   previousValue,
   operation,
@@ -221,32 +289,61 @@ const refundHook: FieldHook<Order> = async ({
   if (previousValue === 'REFUND' && value !== 'REFUND')
     throw new ConflictsError('Không thể cập nhật trạng thái đơn hàng đã hoàn trả')
   if (previousValue !== 'REFUND' && value === 'REFUND') {
-    const orderBy = data.orderedBy
-    if (!orderBy) throw new ConflictsError('Không tìm thấy người dùng')
-    if (!data.totalPrice) throw new ConflictsError('Không tìm thấy giá trị đơn hàng')
+    const orderId = data.id ?? originalDoc?.id
+    const orderBy = data.orderedBy ?? originalDoc?.orderedBy
+    const totalPrice = data.totalPrice ?? originalDoc?.totalPrice
+    const orderById = typeof orderBy === 'object' && orderBy !== null ? orderBy.id : orderBy
+    if (!orderId) throw new ConflictsError('Không tìm thấy đơn hàng')
+    if (!orderById) throw new ConflictsError('Không tìm thấy người dùng')
+    if (totalPrice === undefined || totalPrice === null)
+      throw new ConflictsError('Không tìm thấy giá trị đơn hàng')
 
-    // Use Payload's own transaction context so balance update is atomic with the order save.
-    // If the order save fails later, this balance credit will also be rolled back.
-    const db = (req as any).transaction || req.payload.db.drizzle
-    const [newUser] = await db
-      .update(users)
-      .set({ balance: sql`${users.balance} + ${data.totalPrice}` })
-      .where(eq(users.id, orderBy as number))
-      .returning({ balance: users.balance, email: users.email })
-    if (!newUser || !newUser.balance) throw new ConflictsError('Không tìm thấy người dùng')
+    // Bind to Payload's active Drizzle transaction session when available
+    const sessions = (req.payload.db as unknown as { sessions?: Record<string, { db?: any }> })
+      ?.sessions
+    const activeTx = req.transactionID ? sessions?.[String(req.transactionID)]?.db : undefined
 
-    await db.insert(transactions).values({
-      amount: data.totalPrice as number,
-      user: orderBy as number,
-      description: `Hoàn trả đơn hàng #${data.id}`,
-      balance: newUser.balance,
-    })
+    const executeRefund = async (db: typeof req.payload.db.drizzle) => {
+      // Row-level lock on the order prevents concurrent double-refunds
+      const [lockedOrder] = await db
+        .select({ id: orders.id, status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, Number(orderId)))
+        .for('update')
+
+      if (!lockedOrder) throw new ConflictsError('Không tìm thấy đơn hàng')
+      if (lockedOrder.status === 'REFUND') {
+        throw new ConflictsError('Đơn hàng này đã được hoàn trả trước đó')
+      }
+
+      const [newUser] = await db
+        .update(users)
+        .set({ balance: sql`COALESCE(${users.balance}, 0) + ${Number(totalPrice)}` })
+        .where(eq(users.id, Number(orderById)))
+        .returning({ balance: users.balance, email: users.email })
+      if (!newUser || newUser.balance === null || newUser.balance === undefined) {
+        throw new ConflictsError('Không tìm thấy người dùng')
+      }
+
+      await db.insert(transactions).values({
+        amount: Number(totalPrice),
+        user: Number(orderById),
+        description: `Hoàn trả đơn hàng #${orderId}`,
+        balance: newUser.balance,
+      })
+
+      return newUser
+    }
+
+    const newUser = activeTx
+      ? await executeRefund(activeTx)
+      : await req.payload.db.drizzle.transaction(async (tx) => executeRefund(tx as any))
 
     after(async () => {
       try {
         await discordWebhook({
           subject: `Hoàn Trả Đơn Hàng`,
-          message: `${newUser.email} \nĐơn hàng: **#${data.id}** \nSố tiền: **${formatPrice(data.totalPrice as number)}**`,
+          message: `${newUser.email} \nĐơn hàng: **#${orderId}** \nSố tiền: **${formatPrice(Number(totalPrice))}**`,
           color: '#FF0000',
           channel: 'activities',
         })
@@ -287,6 +384,19 @@ export const Orders: CollectionConfig = {
     group: managerGroup,
   },
   fields: [
+    {
+      name: 'partnerOrderKey',
+      type: 'text',
+      unique: true,
+      admin: { hidden: true },
+      access: { create: noOne, update: noOne, read: noOne },
+    },
+    {
+      name: 'partnerRequestHash',
+      type: 'text',
+      admin: { hidden: true },
+      access: { create: noOne, update: noOne, read: noOne },
+    },
     {
       name: 'note',
       type: 'richText',
@@ -450,6 +560,7 @@ export const Orders: CollectionConfig = {
       type: 'relationship',
       relationTo: 'suppliers',
       access: {
+        read: hasRole(['admin']),
         create: hasRole(['admin']),
         update: hasRole(['admin']),
       },
@@ -458,6 +569,7 @@ export const Orders: CollectionConfig = {
       name: 'supplierPaid',
       type: 'checkbox',
       access: {
+        read: hasRole(['admin']),
         create: hasRole(['admin']),
         update: hasRole(['admin']),
       },
@@ -466,6 +578,7 @@ export const Orders: CollectionConfig = {
       name: 'cost',
       type: 'number',
       access: {
+        read: hasRole(['admin']),
         create: hasRole(['admin']),
         update: hasRole(['admin']),
       },
@@ -474,6 +587,7 @@ export const Orders: CollectionConfig = {
       name: 'revenue',
       type: 'number',
       access: {
+        read: hasRole(['admin']),
         create: hasRole(['admin']),
         update: hasRole(['admin']),
       },
@@ -512,6 +626,7 @@ export const Orders: CollectionConfig = {
         description: 'Người sáng tạo nội dung nhận hoa hồng',
       },
       access: {
+        read: hasRole(['admin']),
         create: noOne,
         update: noOne,
       },
@@ -524,6 +639,7 @@ export const Orders: CollectionConfig = {
         description: 'Số tiền hoa hồng affiliate (VND)',
       },
       access: {
+        read: hasRole(['admin']),
         create: noOne,
         update: noOne,
       },
@@ -533,6 +649,7 @@ export const Orders: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       access: {
+        read: hasRole(['admin']),
         create: hasRole(['admin']),
         update: hasRole(['admin']),
       },

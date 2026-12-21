@@ -23,21 +23,21 @@ export function SortBy(props: UseSortByProps & { title?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="secondary" className="flex items-center justify-between gap-2 bg-sgz-surface border border-sgz-border rounded-xl px-4 h-11 text-sm font-bold text-white hover:bg-sgz-surfaceHover transition-all shrink-0">
+        <Button variant="secondary" className="flex items-center justify-between gap-2 bg-card border border-border rounded-xl px-4 h-11 text-sm font-semibold text-foreground hover:bg-surface-hover transition-colors shrink-0">
           <div className="flex items-center gap-2">
-            {title && <span className="text-sgz-textMuted font-medium">{title}</span>}
+            {title && <span className="text-muted-foreground font-medium">{title}</span>}
             {label && <span>{label}</span>}
           </div>
-          <ArrowDownWideNarrow className="h-4 w-4 text-sgz-textMuted ml-2" />
+          <ArrowDownWideNarrow className="h-4 w-4 text-muted-foreground ml-2" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56 bg-sgz-surface border-sgz-border text-white rounded-xl shadow-xl">
+      <DropdownMenuContent className="w-56 bg-popover border-border text-popover-foreground rounded-xl shadow-xl">
         <DropdownMenuRadioGroup value={currentRefinement} onValueChange={(value) => refine(value)}>
           {options.map((option) => (
             <DropdownMenuRadioItem 
               key={option.value} 
               value={option.value}
-              className="hover:bg-sgz-surfaceHover focus:bg-sgz-surfaceHover focus:text-white cursor-pointer transition-colors"
+              className="hover:bg-surface-hover focus:bg-surface-hover focus:text-foreground cursor-pointer transition-colors"
             >
               {option.label}
             </DropdownMenuRadioItem>
@@ -54,7 +54,7 @@ export function SortByHorizontal(props: UseSortByProps & { title?: string }) {
 
   return (
     <div className="flex items-center gap-2">
-      {title && <span className="text-sm font-medium text-[#acaab0]">{title}:</span>}
+      {title && <span className="text-sm font-medium text-muted-foreground">{title}:</span>}
       <div className="flex flex-wrap gap-2">
         {options.map((option) => {
           const active = option.value === currentRefinement

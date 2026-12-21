@@ -1,8 +1,13 @@
+import crypto from 'node:crypto'
 import { config } from '@/config'
 
 export const revalidate = 1800
+
+// Pin upstream origin strictly to avoid arbitrary URL/SSRF injection from upstream response
+const UPSTREAM_HOST = '150.158.29.244'
+const UPSTREAM_BASE_URL = `http://${UPSTREAM_HOST}`
 const commandTemp =
-  /Invoke-WebRequest\s+-Uri\s+"(http:\/\/\d+\.\d+\.\d+\.\d+\/uploads\/[^"]+)".*?-Headers\s+\$headers;/gm
+  /Invoke-WebRequest\s+-Uri\s+"(http:\/\/150\.158\.29\.244\/uploads\/[a-zA-Z0-9._-]+)".*?-Headers\s+\$headers;/gm
 
 /**
  * Translates PowerShell script content from Chinese to Vietnamese
@@ -62,17 +67,6 @@ function translatePowerShellScript(inputContent: string) {
       })
     }
 
-    // Now look for any remaining Chinese text in Write-Host commands
-    const writeHostRegex = /Write-Host\s+(?:(-NoNewline)\s+)?["']([^"']*[\u4E00-\u9FFF][^"']*)["']/g
-    let match
-
-    while ((match = writeHostRegex.exec(content)) !== null) {
-      const chineseText = match[2]
-
-      // Skip if we've already translated this text
-      if (!containsChinese(chineseText)) continue
-    }
-
     return content
   } catch (_error: unknown) {
     // Return the original content if there was an error
@@ -83,47 +77,85 @@ function translatePowerShellScript(inputContent: string) {
 function extractDownloadUrl(text: string) {
   const matchWithCommand = text.match(commandTemp)
   const matchDirectUrl = matchWithCommand?.[0].match(
-    /https?:\/\/\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\/uploads\/[a-zA-Z0-9.]+/,
+    /http:\/\/150\.158\.29\.244\/uploads\/[a-zA-Z0-9._-]+/,
   )
-  return { command: matchWithCommand?.[0] || '', url: matchDirectUrl?.[0] || '' }
+  const url = matchDirectUrl?.[0] || ''
+  if (url) {
+    const parsed = new URL(url)
+    if (parsed.hostname !== UPSTREAM_HOST || !parsed.pathname.startsWith('/uploads/')) {
+      return { command: '', url: '' }
+    }
+  }
+  return { command: matchWithCommand?.[0] || '', url }
 }
 
 async function getScript() {
-  try {
-    const response = await fetch('http://150.158.29.244', {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.19041.5737',
-      },
-    })
+  const response = await fetch(UPSTREAM_BASE_URL, {
+    redirect: 'error',
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT; Windows NT 10.0; en-US) WindowsPowerShell/5.1.19041.5737',
+    },
+  })
 
-    if (!response.ok) {
-      throw new Error(`Failed to fetch content: ${response.status} ${response.statusText}`)
-    }
-
-    const content = await response.text()
-    return { content, scriptUrl: extractDownloadUrl(content) }
-  } catch (_error: unknown) {
-    throw _error
+  if (!response.ok) {
+    throw new Error(`Failed to fetch content: ${response.status} ${response.statusText}`)
   }
+
+  const content = await response.text()
+  return { content, scriptUrl: extractDownloadUrl(content) }
 }
 
 export async function GET(request: Request): Promise<Response> {
+  if (process.env.STEAM_SCRIPT_DISABLED === 'true') {
+    return new Response('Service temporarily disabled for security maintenance.', { status: 503 })
+  }
+
   const userAgent = request.headers.get('user-agent') || 'Unknown'
 
   // Redirect to Steam store if the request is not from PowerShell
   if (!userAgent.includes('WindowsPowerShell')) {
     return Response.redirect('https://store.steampowered.com', 302)
   }
+
+  const expectedToken = process.env.STEAM_SCRIPT_BEARER_TOKEN
+  if (expectedToken) {
+    const authHeader = request.headers.get('authorization') || ''
+    const expectedHeader = `Bearer ${expectedToken}`
+    const a = Buffer.from(authHeader, 'utf8')
+    const b = Buffer.from(expectedHeader, 'utf8')
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return new Response('Unauthorized', { status: 401 })
+    }
+  }
+
   try {
     const { scriptUrl } = await getScript()
-    const response = await fetch(scriptUrl.url)
+    if (!scriptUrl.url) {
+      return new Response('Upstream script URL rejected', { status: 502 })
+    }
+
+    const response = await fetch(scriptUrl.url, { redirect: 'error' })
 
     if (!response.ok) {
       throw new Error(`Failed to fetch content: ${response.status} ${response.statusText}`)
     }
 
     const scriptText = await response.text()
+
+    // Optional strict SHA-256 integrity pin via STEAM_SCRIPT_SHA256 env var
+    const expectedSha256 = process.env.STEAM_SCRIPT_SHA256?.trim().toLowerCase()
+    if (expectedSha256) {
+      const actualSha256 = crypto.createHash('sha256').update(scriptText, 'utf8').digest('hex')
+      if (actualSha256 !== expectedSha256) {
+        console.error('[steam/script] Upstream script SHA-256 mismatch!', {
+          expected: expectedSha256,
+          actual: actualSha256,
+        })
+        return new Response('Upstream script integrity check failed', { status: 502 })
+      }
+    }
+
     const translatedContent = translatePowerShellScript(scriptText)
 
     return new Response(translatedContent, {
@@ -131,7 +163,8 @@ export async function GET(request: Request): Promise<Response> {
         'Content-Type': 'text/plain; charset=utf-8',
       },
     })
-  } catch (_error: unknown) {
-    throw _error
+  } catch (error: unknown) {
+    console.error('[steam/script] Failed to serve script:', error instanceof Error ? error.message : error)
+    return new Response('Failed to load activation script', { status: 502 })
   }
 }

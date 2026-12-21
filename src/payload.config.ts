@@ -1,4 +1,5 @@
 // storage-adapter-import-placeholder
+import crypto from 'node:crypto'
 import { postgresAdapter } from '@payloadcms/db-postgres'
 import { resendAdapter } from '@payloadcms/email-resend'
 import path from 'path'
@@ -6,6 +7,7 @@ import { buildConfig, PayloadRequest } from 'payload'
 import sharp from 'sharp' // sharp-import
 import { fileURLToPath } from 'url'
 
+import { userHasRole } from '@/access/hasRoles'
 import { defaultLexical } from '@/fields/defaultLexical'
 import { Accounts } from './collections/Accounts'
 import { Categories } from './collections/Categories'
@@ -33,6 +35,7 @@ import { plugins } from './plugins'
 import { getServerSideURL } from './utilities/getURL'
 
 import { AiConfiguration } from './globals/AiConfiguration'
+import { SiteSettings } from './globals/SiteSettings/config'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -82,9 +85,24 @@ export default buildConfig({
     Vouchers,
   ],
   serverURL: getServerSideURL(),
-  cors: [getServerSideURL(), 'https://dev.subgamezone.com', 'https://subgamezone.com', 'http://localhost:3000'].filter(Boolean),
-  csrf: [getServerSideURL(), 'https://dev.subgamezone.com', 'https://subgamezone.com', 'http://localhost:3000'].filter(Boolean),
-  globals: [Header, Footer, AiConfiguration],
+  cors: [
+    getServerSideURL(),
+    'https://subgamezone.com',
+    ...(process.env.NODE_ENV !== 'production'
+      ? ['https://dev.subgamezone.com', 'http://localhost:3000']
+      : []),
+  ].filter(Boolean),
+  csrf: [
+    getServerSideURL(),
+    'https://subgamezone.com',
+    ...(process.env.NODE_ENV !== 'production'
+      ? ['https://dev.subgamezone.com', 'http://localhost:3000']
+      : []),
+  ].filter(Boolean),
+  graphQL: {
+    disablePlaygroundInProduction: true,
+  },
+  globals: [Header, Footer, AiConfiguration, SiteSettings],
   plugins: [
     ...plugins,
   ],
@@ -96,9 +114,14 @@ export default buildConfig({
   jobs: {
     access: {
       run: ({ req }: { req: PayloadRequest }): boolean => {
-        if (req.user) return true
-        const authHeader = req.headers.get('authorization')
-        return authHeader === `Bearer ${process.env.CRON_SECRET}`
+        if (req.user && userHasRole(req.user, ['admin'])) return true
+        const cronSecret = process.env.CRON_SECRET
+        if (!cronSecret || cronSecret.length < 16) return false
+        const authHeader = req.headers.get('authorization') || ''
+        const expected = `Bearer ${cronSecret}`
+        const a = Buffer.from(authHeader, 'utf8')
+        const b = Buffer.from(expected, 'utf8')
+        return a.length === b.length && crypto.timingSafeEqual(a, b)
       },
     },
     tasks: [],

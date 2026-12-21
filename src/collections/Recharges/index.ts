@@ -45,7 +45,7 @@ export const Recharges: CollectionConfig = {
       defaultValue: 'PAYOS',
       options: [
         { value: 'PAYOS', label: 'PAYOS' },
-        { value: 'DOITHE', label: 'DOITHE' },
+        { value: 'DOITHE', label: 'DOITHE (Legacy)' },
       ],
       required: true,
     },

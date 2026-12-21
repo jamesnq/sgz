@@ -57,18 +57,35 @@ export default async function Page({ params: paramsPromise }: Args) {
 
   if (!docs.length || !docs[0]) notFound()
   const order = docs[0]
-  // Filter fields
-  let product = (order.productVariant as ProductVariant).product as Product
-  if (typeof product == 'object') {
-    product = pick(product, ['slug', 'image']) as Product
+
+  // Strictly sanitize nested relations to prevent leaking staff PII, other variants, or unpaid fixedStock
+  const rawVariant = order.productVariant as ProductVariant
+  if (rawVariant && typeof rawVariant === 'object') {
+    const rawProduct = rawVariant.product as Product
+    const sanitizedProduct =
+      rawProduct && typeof rawProduct === 'object'
+        ? (pick(rawProduct, ['slug', 'image']) as Product)
+        : rawProduct
+
+    const variantFields: (keyof ProductVariant)[] = ['id', 'product', 'name', 'image']
+    if (order.status === 'COMPLETED') {
+      variantFields.push('fixedStock')
+    }
+
+    const sanitizedVariant = pick(rawVariant, variantFields) as ProductVariant
+    sanitizedVariant.product = sanitizedProduct
+    order.productVariant = sanitizedVariant
   }
 
-  order.productVariant = pick(order.productVariant as ProductVariant, [
-    'id',
-    'product',
-    'name',
-    'image',
-    'fixedStock',
-  ]) as ProductVariant
+  if (order.formSubmission && typeof order.formSubmission === 'object') {
+    const rawSub = order.formSubmission as Record<string, any>
+    order.formSubmission = {
+      id: rawSub.id,
+      form: rawSub.form,
+      submissionData: rawSub.submissionData,
+      updatedAt: rawSub.updatedAt,
+    } as any
+  }
+
   return <PageClient order={order} />
 }

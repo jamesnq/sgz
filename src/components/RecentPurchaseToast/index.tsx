@@ -92,14 +92,17 @@ export const RecentPurchaseToast = () => {
     <div
       role="status"
       aria-live="polite"
+      aria-hidden={!visible}
       className={cn(
-        // Phones: sit above the floating "Hỗ Trợ" button (bottom-right) instead of under it
+        // Phones: sit above the floating "Hỗ trợ" button (bottom-right) instead of under it
         'fixed bottom-24 left-4 z-40 w-[calc(100vw-2rem)] max-w-[340px] sm:bottom-4',
         'transition-all duration-300 motion-reduce:transition-none',
-        visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-4 opacity-0',
+        visible
+          ? 'visible translate-y-0 opacity-100'
+          : 'invisible pointer-events-none translate-y-4 opacity-0',
       )}
     >
-      <div className="relative flex items-center gap-3 rounded-xl border border-white/10 bg-[#16161e]/95 p-2.5 pr-8 shadow-2xl backdrop-blur">
+      <div className="relative flex items-center gap-3 rounded-xl border border-border bg-popover p-2.5 pr-8 shadow-2xl">
         <Link
           href={Routes.product(item.slug)}
           className="flex min-w-0 flex-1 items-center gap-3"
@@ -118,18 +121,18 @@ export const RecentPurchaseToast = () => {
             )}
           </div>
           <div className="min-w-0 text-xs leading-snug">
-            <p className="text-gray-400">
-              <span className="font-semibold text-white">{item.buyer}</span> vừa mua
+            <p className="text-muted-foreground">
+              <span className="font-semibold text-foreground">{item.buyer}</span> vừa mua
             </p>
-            <p className="line-clamp-1 font-semibold text-white">{item.productName}</p>
-            <p className="text-[11px] text-gray-500">{formatTimeAgo(new Date(item.createdAt))}</p>
+            <p className="line-clamp-1 font-semibold text-foreground">{item.productName}</p>
+            <p className="text-[11px] text-muted-foreground tabular-nums">{formatTimeAgo(new Date(item.createdAt))}</p>
           </div>
         </Link>
         <button
           type="button"
           onClick={dismiss}
           aria-label="Ẩn thông báo mua hàng"
-          className="absolute right-1.5 top-1.5 rounded p-1 text-gray-500 hover:bg-white/10 hover:text-white"
+          className="absolute right-1.5 top-1.5 rounded p-1 text-muted-foreground hover:bg-surface-hover hover:text-foreground"
         >
           <X className="size-3.5" />
         </button>

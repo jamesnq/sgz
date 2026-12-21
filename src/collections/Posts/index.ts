@@ -21,12 +21,14 @@ const revalidatePost: CollectionAfterChangeHook<Post> = ({
       payload.logger.info(`Revalidating post at path: /posts/${doc.slug}`)
       revalidatePath(`/posts/${doc.slug}`)
       revalidateTag('posts-list', 'max')
+      revalidateTag('llms-catalog', 'max')
     }
 
     if (previousDoc?._status === 'published' && doc._status !== 'published') {
       payload.logger.info(`Revalidating old post at path: /posts/${previousDoc.slug}`)
       revalidatePath(`/posts/${previousDoc.slug}`)
       revalidateTag('posts-list', 'max')
+      revalidateTag('llms-catalog', 'max')
     }
   }
   return doc
@@ -36,6 +38,7 @@ const revalidateDelete: CollectionBeforeDeleteHook = ({ req: { payload, context 
   if (!context.disableRevalidate) {
     payload.logger.info(`Revalidating posts list after delete`)
     revalidateTag('posts-list', 'max')
+    revalidateTag('llms-catalog', 'max')
   }
 }
 
@@ -122,7 +125,7 @@ export const Posts: CollectionConfig = {
         ],
       },
     },
-    ...slugField(),
+    ...slugField('title'),
     {
       name: 'aiGeneratorButton',
       type: 'ui',

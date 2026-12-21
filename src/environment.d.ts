@@ -14,21 +14,14 @@ declare global {
       EMAIL_FROM_ADDRESS: string
       EMAIL_FROM_NAME: string
       NEXT_PUBLIC_VERCEL_URL: string
-      NEXT_PUBLIC_VERCEL_URL: string
-      RESEND_API_KEY: string
       PAYOS_CLIENT_KEY: string
       PAYOS_API_KEY: string
       PAYOS_CHECKSUM_KEY: string
       PAYOS_WEBHOOK_URL: string
       PAYOS_CANCEL_URL: string
       PAYOS_RETURN_URL: string
-      DOITHE_PARTNER_ID: string
-      DOITHE_PARTNER_KEY: string
-      NEXT_PUBLIC_CHATWOOT_WEBSITE_TOKEN: string
-      NEXT_PUBLIC_CHATWOOT_BASE_URL: string
       NEXT_PUBLIC_POSTHOG_KEY: string
       NEXT_PUBLIC_POSTHOG_HOST: string
-      CHATWOOT_HMAC_TOKEN: string
       DISCORD_ADMIN_WEBHOOK_URL: string
       DISCORD_STAFF_WEBHOOK_URL: string
       DISCORD_ACTIVITIES_WEBHOOK_URL: string

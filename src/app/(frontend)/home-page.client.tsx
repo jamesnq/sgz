@@ -1,7 +1,5 @@
 'use client'
 
-import { useHeaderTheme } from '@/providers/HeaderTheme'
-import { useEffect } from 'react'
 import dynamic from 'next/dynamic'
 import { Post, Product } from '@/payload-types'
 import type { HomepageSection } from './page'
@@ -59,12 +57,6 @@ const HomePageClient = ({
   sections,
   featuredProducts,
 }: HomePageClientProps) => {
-  const { setHeaderTheme } = useHeaderTheme()
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
-
   return (
     <>
       <div className="mb-16">

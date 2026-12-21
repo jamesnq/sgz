@@ -12,6 +12,7 @@ import { productIndex } from '@/utilities/searchIndexes'
 import { Routes } from '@/utilities/routes'
 import { Product } from '@/payload-types'
 import { Media } from '@/components/Media'
+import { formatPrice } from '@/utilities/formatPrice'
 
 function AutocompleteDropdown({
   onNavigate,
@@ -37,51 +38,62 @@ function AutocompleteDropdown({
   return (
     <div className="relative w-full">
       <form onSubmit={handleSearch} className="relative w-full">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-sgz-textMuted" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
         <Input
           tabIndex={inputTabIndex}
           value={query}
+          aria-label="Tìm kiếm sản phẩm"
           onChange={(e) => {
             refine(e.target.value)
             setIsOpen(true)
           }}
           onFocus={() => setIsOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setIsOpen(false)
+            }
+          }}
           onBlur={() => {
-            // Delay closing to allow clicks on hits to register
             setTimeout(() => setIsOpen(false), 200)
           }}
-          placeholder="Tìm kiếm..."
-          className="w-full bg-sgz-surface border-sgz-border text-white placeholder:text-sgz-textMuted pl-10 rounded-xl focus-visible:ring-sgz-primary transition-all h-11"
+          placeholder="Tìm game..."
+          className="w-full bg-card border-border text-foreground placeholder:text-muted-foreground pl-9 rounded-xl focus-visible:ring-ring transition-colors h-10 text-sm"
         />
       </form>
 
       {isOpen && query.trim() && hits.length > 0 && (
-        <div className="absolute top-12 left-0 right-0 bg-sgz-surface border border-sgz-border rounded-xl shadow-2xl p-2 z-50 max-h-[400px] overflow-y-auto">
+        <div className="absolute top-12 left-0 right-0 bg-popover border border-border rounded-xl shadow-2xl p-1.5 z-50 max-h-[380px] overflow-y-auto">
           {hits.map((hit) => {
             const product = hit as unknown as Product
             return (
               <Link
                 key={hit.objectID}
                 href={product.slug ? Routes.product(product.slug) : '#'}
-                className="flex items-center gap-3 p-2 hover:bg-sgz-surfaceHover rounded-lg transition-colors cursor-pointer"
-                onClick={() => {
-                  setIsOpen(false)
-                  onNavigate?.()
-                }}
+                className="flex items-center gap-3 p-2 hover:bg-surface-hover rounded-lg transition-colors cursor-pointer"
+                onClick={() => setIsOpen(false)}
               >
-                <div className="h-10 w-10 shrink-0 bg-sgz-dark rounded-md overflow-hidden relative flex items-center justify-center">
+                <div className="h-10 w-14 shrink-0 bg-surface-inset rounded-md overflow-hidden relative flex items-center justify-center">
                   {product.image ? (
                     <Media
                       resource={product.image}
+                      alt={product.name}
                       className="w-full h-full"
                       imgClassName="object-cover absolute inset-0 w-full h-full"
+                      size="56px"
                     />
                   ) : (
-                    <span className="text-xs text-sgz-textMuted">No Img</span>
+                    <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   )}
                 </div>
-                <div className="flex flex-col flex-1 truncate">
-                  <span className="text-sm font-medium text-white truncate">{product.name}</span>
+                <div className="flex flex-col flex-1 min-w-0">
+                  <span className="text-sm font-medium text-foreground truncate">
+                    {product.name}
+                  </span>
+                  {typeof product.minPrice === 'number' && product.minPrice > 0 && (
+                    <span className="text-xs font-semibold text-primary-text tabular-nums">
+                      {formatPrice(product.minPrice)}
+                    </span>
+                  )}
                 </div>
               </Link>
             )
@@ -102,7 +114,7 @@ export const HeaderSearch = ({
   inputTabIndex?: number
 }) => {
   return (
-    <div className={className || 'hidden md:flex w-[200px] lg:w-[260px]'}>
+    <div className={className || 'hidden md:flex w-[200px] lg:w-[240px]'}>
       <InstantSearch
         indexName={productIndex}
         searchClient={instantSearchClient.searchClient as any}

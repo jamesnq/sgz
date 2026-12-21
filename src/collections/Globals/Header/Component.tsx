@@ -1,11 +1,21 @@
 import { HeaderClient } from './Component.client'
-import { getCachedGlobal } from '@/utilities/getGlobals'
 import React from 'react'
+import type { SeasonalTheme } from '@/components/seasonal/types'
 
-import type { Header } from '@/payload-types'
-
-export async function Header() {
-  const headerData: Header = await getCachedGlobal('header', 1)()
-
-  return <HeaderClient data={headerData} />
+export async function Header({
+  seasonalTheme = 'none',
+  enableSnow = false,
+  santaHat = false,
+}: {
+  seasonalTheme?: SeasonalTheme
+  enableSnow?: boolean
+  santaHat?: boolean
+}) {
+  return (
+    <HeaderClient
+      seasonalTheme={seasonalTheme}
+      enableSnow={enableSnow}
+      santaHat={santaHat}
+    />
+  )
 }

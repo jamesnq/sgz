@@ -1,5 +1,11 @@
-import { Post } from '@/payload-types'
-import { config } from '@/config'
+import type { Post } from '@/payload-types'
+import { getServerSideURL } from '@/utilities/getURL'
+import {
+  BRAND_LOGO_PNG_PATH,
+  CANONICAL_BRAND_NAME,
+  normalizeBaseUrl,
+  toAbsoluteUrl,
+} from '@/utilities/siteEntity'
 import React from 'react'
 
 interface ArticleStructuredDataProps {
@@ -9,16 +15,18 @@ interface ArticleStructuredDataProps {
 export const ArticleStructuredData: React.FC<ArticleStructuredDataProps> = ({ post }) => {
   if (!post) return null
 
-  const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://subgamezone.com'
+  const serverUrl = normalizeBaseUrl(getServerSideURL())
+  const orgId = `${serverUrl}/#organization`
 
-  let imageUrl =
+  const rawMetaImg =
+    post.meta?.image && typeof post.meta.image === 'object' && 'url' in post.meta.image
+      ? post.meta.image.url
+      : ''
+  const rawPostImg =
     post.image && typeof post.image === 'object' && 'url' in post.image && post.image.url
       ? post.image.url
       : ''
-
-  if (imageUrl && imageUrl.startsWith('/')) {
-    imageUrl = `${serverUrl}${imageUrl}`
-  }
+  const imageUrl = toAbsoluteUrl(rawMetaImg || rawPostImg, serverUrl)
 
   const url = `${serverUrl}/posts/${post.slug}`
 
@@ -30,21 +38,26 @@ export const ArticleStructuredData: React.FC<ArticleStructuredDataProps> = ({ po
       '@id': url,
     },
     headline: post.title,
-    description: post.excerpt || post.title,
+    description: post.meta?.description || post.excerpt || post.title,
     image: imageUrl ? [imageUrl] : undefined,
     datePublished: post.publishedAt || post.createdAt,
     dateModified: post.updatedAt,
+    inLanguage: 'vi-VN',
     author: {
       '@type': 'Organization',
-      name: config.NEXT_PUBLIC_SITE_NAME,
+      '@id': orgId,
+      name: CANONICAL_BRAND_NAME,
       url: serverUrl,
     },
     publisher: {
       '@type': 'Organization',
-      name: config.NEXT_PUBLIC_SITE_NAME,
+      '@id': orgId,
+      name: CANONICAL_BRAND_NAME,
       logo: {
         '@type': 'ImageObject',
-        url: `${serverUrl}/favicon-96x96.png`,
+        url: `${serverUrl}${BRAND_LOGO_PNG_PATH}`,
+        width: 512,
+        height: 512,
       },
     },
   }
@@ -52,8 +65,9 @@ export const ArticleStructuredData: React.FC<ArticleStructuredDataProps> = ({ po
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
+      dangerouslySetInnerHTML={{
+        __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
+      }}
     />
   )
 }
-

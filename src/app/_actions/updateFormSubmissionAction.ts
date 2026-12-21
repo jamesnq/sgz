@@ -4,6 +4,7 @@ import {
   QuickCopyItem,
   sendOrderUserUpdatedStaffNotification,
 } from '@/services/novu.service'
+import { checkRateLimit, RATE_LIMITS } from '@/utilities/rateLimit'
 import { authActionClient, ServerNotification } from '@/utilities/safe-action'
 import payloadConfig from '@payload-config'
 import { getPayload } from 'payload'
@@ -18,6 +19,13 @@ export const updateOrderAction = authActionClient
   .schema(UpdateFormSubmissionSchema)
   .action(async ({ parsedInput: { id, shippingFields }, ctx }) => {
     const { user } = ctx
+
+    const rl = checkRateLimit(user.id, RATE_LIMITS.updateOrder)
+    if (!rl.allowed) {
+      throw new ServerNotification(
+        `Bạn thao tác quá nhanh, vui lòng thử lại sau ${Math.ceil(rl.retryAfterMs / 1000)}s`,
+      )
+    }
 
     const payload = await getPayload({ config: payloadConfig })
 
@@ -46,67 +54,72 @@ export const updateOrderAction = authActionClient
       })
     }
     if (shippingFields) {
-      const updatedItems: QuickCopyItem[] = []
-      if (order.formSubmission) {
-        try {
-          const formSubmissionId =
-            typeof order.formSubmission === 'object'
-              ? order.formSubmission.id
-              : order.formSubmission
-          const currentSubmission = await payload.findByID({
-            collection: 'form-submissions',
-            id: formSubmissionId,
-            depth: 1,
-            overrideAccess: true,
-          })
-          if (currentSubmission) {
-            const form = currentSubmission.form as Form
-            const oldData = (currentSubmission.submissionData as Record<string, unknown>) || {}
-            if (form?.fields) {
-              for (const field of form.fields) {
-                if (!('name' in field) || !field.name) continue
-                const val = shippingFields[field.name]
-                const oldVal = oldData[field.name]
+      const formSubmissionId =
+        order.formSubmission && typeof order.formSubmission === 'object'
+          ? order.formSubmission.id
+          : order.formSubmission
 
-                // Nếu khách điền giá trị mới và khác với giá trị cũ (hoặc trước đó đang đợi nhập {})
+      if (typeof formSubmissionId !== 'number' || !Number.isInteger(formSubmissionId) || formSubmissionId <= 0) {
+        throw new ServerNotification('Đơn hàng này không có biểu mẫu thông tin giao hàng để cập nhật')
+      }
+
+      const updatedItems: QuickCopyItem[] = []
+      try {
+        const currentSubmission = await payload.findByID({
+          collection: 'form-submissions',
+          id: formSubmissionId,
+          depth: 1,
+          overrideAccess: true,
+        })
+        if (currentSubmission) {
+          const form = currentSubmission.form as Form
+          const oldData = (currentSubmission.submissionData as Record<string, unknown>) || {}
+          if (form?.fields) {
+            for (const field of form.fields) {
+              if (!('name' in field) || !field.name) continue
+              const val = shippingFields[field.name]
+              const oldVal = oldData[field.name]
+
+              // Nếu khách điền giá trị mới và khác với giá trị cũ (hoặc trước đó đang đợi nhập {})
+              if (
+                val !== undefined &&
+                val !== null &&
+                typeof val !== 'object' &&
+                String(val).trim() !== '' &&
+                (typeof oldVal === 'object' || String(val) !== String(oldVal))
+              ) {
+                let displayVal = String(val).trim()
                 if (
-                  val !== undefined &&
-                  val !== null &&
-                  typeof val !== 'object' &&
-                  String(val).trim() !== '' &&
-                  (typeof oldVal === 'object' || String(val) !== String(oldVal))
+                  field.blockType === 'select' &&
+                  'options' in field &&
+                  Array.isArray(field.options)
                 ) {
-                  let displayVal = String(val).trim()
-                  if (
-                    field.blockType === 'select' &&
-                    'options' in field &&
-                    Array.isArray(field.options)
-                  ) {
-                    const opt = field.options.find((o: any) => o.value === val)
-                    if (opt?.label) displayVal = opt.label
-                  }
-                  updatedItems.push({
-                    label: field.label || field.name,
-                    value: displayVal,
-                  })
+                  const opt = field.options.find((o: any) => o.value === val)
+                  if (opt?.label) displayVal = opt.label
                 }
+                updatedItems.push({
+                  label: field.label || field.name,
+                  value: displayVal,
+                })
               }
             }
           }
-        } catch (e) {
-          console.error('[updateOrderAction] Error calculating updated fields for Discord:', e)
         }
+      } catch (e) {
+        console.error('[updateOrderAction] Error calculating updated fields for Discord:', e)
       }
 
       const res = await payload.update({
         collection: 'form-submissions',
-        where: { id: { equals: order.formSubmission } },
+        where: {
+          and: [{ id: { equals: formSubmissionId } }, { user: { equals: user.id } }],
+        },
         data: { submissionData: shippingFields },
         depth: 0,
         limit: 1,
         overrideAccess: true,
       })
-      if (res.errors.length > 0) {
+      if (res.errors.length > 0 || res.docs.length === 0) {
         throw new ServerNotification('Cập nhật thông tin thất bại')
       }
 

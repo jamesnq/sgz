@@ -78,23 +78,27 @@ const config = {
         sm: 'calc(var(--radius) - 4px)',
       },
       colors: {
+        // Unified semantic tokens backed by CSS variables so seasonal themes switch cleanly
         sgz: {
-          primary: '#8b5cf6',
-          primaryDark: '#7c3aed',
-          dark: '#0e0e12',
-          surface: '#19191e',
-          surfaceHover: '#25252b',
-          textMuted: '#acaab0',
-          textDark: '#39008c',
-          border: '#48474c',
+          primary: 'hsl(var(--primary-text))',
+          primaryDark: 'hsl(var(--primary-hover))',
+          dark: 'hsl(var(--background))',
+          surface: 'hsl(var(--card))',
+          surfaceHover: 'hsl(var(--surface-hover))',
+          textMuted: 'hsl(var(--muted-foreground))',
+          textDark: 'hsl(var(--primary-foreground))',
+          border: 'hsl(var(--border))',
         },
-        highlight: '#6d28d9',
+        highlight: 'hsl(var(--highlight))',
+        gold: 'hsl(var(--gold))',
+        'surface-hover': 'hsl(var(--surface-hover))',
+        'surface-inset': 'hsl(var(--surface-inset))',
         accent: {
           DEFAULT: 'hsl(var(--accent))',
           foreground: 'hsl(var(--accent-foreground))',
         },
         background: 'hsl(var(--background))',
-        border: 'hsla(var(--border))',
+        border: 'hsl(var(--border))',
         card: {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
@@ -115,6 +119,8 @@ const config = {
         },
         primary: {
           DEFAULT: 'hsl(var(--primary))',
+          hover: 'hsl(var(--primary-hover))',
+          text: 'hsl(var(--primary-text))',
           foreground: 'hsl(var(--primary-foreground))',
         },
         ring: 'hsl(var(--ring))',
@@ -122,13 +128,16 @@ const config = {
           DEFAULT: 'hsl(var(--secondary))',
           foreground: 'hsl(var(--secondary-foreground))',
         },
-        success: 'hsl(var(--success))',
+        success: {
+          DEFAULT: 'hsl(var(--success))',
+          foreground: 'hsl(var(--success-foreground))',
+        },
         error: 'hsl(var(--error))',
         warning: 'hsl(var(--warning))',
       },
       fontFamily: {
-        mono: ['var(--font-geist-mono)'],
-        sans: ['var(--font-be-vietnam-pro)', 'sans-serif'],
+        mono: ['var(--font-geist-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        sans: ['var(--font-be-vietnam-pro)', 'system-ui', 'sans-serif'],
       },
       keyframes: {
         'accordion-down': {
@@ -145,8 +154,8 @@ const config = {
           css: [
             {
               maxWidth: 'none',
-              '--tw-prose-body': 'var(--text)',
-              '--tw-prose-headings': 'var(--text)',
+              '--tw-prose-body': 'hsl(var(--foreground))',
+              '--tw-prose-headings': 'hsl(var(--foreground))',
               h1: {
                 fontWeight: 'normal',
                 marginBottom: '0.25em',
