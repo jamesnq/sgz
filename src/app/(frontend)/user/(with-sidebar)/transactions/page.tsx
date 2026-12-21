@@ -52,7 +52,7 @@ async function TransactionsPage({ searchParams }: { searchParams: Promise<any> }
   if (!user) {
     return null
   }
-  let queryWhere: any = { user: { equals: user.id } }
+  const queryWhere: any = { user: { equals: user.id } }
   if (query) {
     queryWhere.and = [
       { user: { equals: user.id } },

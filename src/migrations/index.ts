@@ -23,6 +23,8 @@ import * as migration_20260412_052437 from './20260412_052437';
 import * as migration_20260412_072005 from './20260412_072005';
 import * as migration_20260412_081913 from './20260412_081913';
 import * as migration_20260418_193344_email_form_submission_completion_audit from './20260418_193344_email_form_submission_completion_audit';
+import * as migration_20261213_085604 from './20261213_085604';
+import * as migration_20261221_071525_add_site_settings from './20261221_071525_add_site_settings';
 
 export const migrations = [
   {
@@ -148,6 +150,16 @@ export const migrations = [
   {
     up: migration_20260418_193344_email_form_submission_completion_audit.up,
     down: migration_20260418_193344_email_form_submission_completion_audit.down,
-    name: '20260418_193344_email_form_submission_completion_audit'
+    name: '20260418_193344_email_form_submission_completion_audit',
+  },
+  {
+    up: migration_20261213_085604.up,
+    down: migration_20261213_085604.down,
+    name: '20261213_085604',
+  },
+  {
+    up: migration_20261221_071525_add_site_settings.up,
+    down: migration_20261221_071525_add_site_settings.down,
+    name: '20261221_071525_add_site_settings'
   },
 ];

@@ -1,13 +1,14 @@
 'use server'
-import { Product } from '@/payload-types'
+import { getServerSession } from '@/hooks/getServerSession'
 import { checkRateLimit, RATE_LIMITS } from '@/utilities/rateLimit'
-import { authActionClient, ServerNotification } from '@/utilities/safe-action'
+import { actionClient, ServerNotification } from '@/utilities/safe-action'
 import {
-  validateVoucher,
   calculateVoucherDiscount,
+  validateVoucher,
   validateVoucherScope,
 } from '@/utilities/voucher'
 import payloadConfig from '@payload-config'
+import { headers } from 'next/headers'
 import { getPayload } from 'payload'
 import { z } from 'zod'
 
@@ -17,14 +18,26 @@ const ValidateVoucherSchema = z.object({
   productVariantId: z.coerce.number().int().positive(),
 })
 
-export const validateVoucherAction = authActionClient
-  .schema(ValidateVoucherSchema)
-  .action(async ({ parsedInput: { voucherCode, totalPrice, productVariantId }, ctx }) => {
-    const { user } = ctx
+async function getRateLimitKey(userId?: number): Promise<string | number> {
+  if (userId) return userId
+  const hdrs = await headers()
+  const forwarded = hdrs.get('x-forwarded-for')
+  const ip = forwarded?.split(',')[0]?.trim() || hdrs.get('x-real-ip')?.trim() || 'guest'
+  return `guest:${ip}`
+}
 
-    const rl = checkRateLimit(user.id, RATE_LIMITS.validateVoucher)
+export const validateVoucherAction = actionClient
+  .schema(ValidateVoucherSchema)
+  .action(async ({ parsedInput: { voucherCode, totalPrice, productVariantId } }) => {
+    const session = await getServerSession().catch(() => ({ user: null }))
+    const user = session?.user ?? null
+
+    const rlKey = await getRateLimitKey(user?.id)
+    const rl = checkRateLimit(rlKey, RATE_LIMITS.validateVoucher)
     if (!rl.allowed) {
-      throw new ServerNotification(`Bạn thao tác quá nhanh, vui lòng thử lại sau ${Math.ceil(rl.retryAfterMs / 1000)}s`)
+      throw new ServerNotification(
+        `Bạn thao tác quá nhanh, vui lòng thử lại sau ${Math.ceil(rl.retryAfterMs / 1000)}s`,
+      )
     }
 
     const payload = await getPayload({ config: payloadConfig })
@@ -44,8 +57,8 @@ export const validateVoucherAction = authActionClient
     try {
       validateVoucher(voucher, totalPrice)
 
-      // Prevent self-referral for affiliate vouchers
-      if (voucher.affiliateUser) {
+      // Prevent self-referral for affiliate vouchers when user is signed in
+      if (user && voucher.affiliateUser) {
         const affiliateId =
           typeof voucher.affiliateUser === 'object'
             ? voucher.affiliateUser.id
@@ -70,7 +83,11 @@ export const validateVoucherAction = authActionClient
     }
 
     try {
-      validateVoucherScope(voucher, typeof pv.product === 'object' ? pv.product.id : pv.product, productVariantId)
+      validateVoucherScope(
+        voucher,
+        typeof pv.product === 'object' ? pv.product.id : pv.product,
+        productVariantId,
+      )
     } catch (e) {
       throw new ServerNotification((e as Error).message)
     }

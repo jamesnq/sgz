@@ -4,6 +4,7 @@ import { payosCheckoutStatusAction } from '@/app/_actions/checkoutPayosAction'
 import { Shell } from '@/components/shell'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/Auth'
+import { trackFunnelEvent } from '@/utilities/analytics'
 import { formatPrice } from '@/utilities/formatPrice'
 import { Routes } from '@/utilities/routes'
 import { CheckCircle2, Loader2, TriangleAlert, XCircle } from 'lucide-react'
@@ -27,6 +28,19 @@ export default function PageClient() {
   const [status, setStatus] = useState<Status>()
   const [error, setError] = useState<string>()
   const [timedOut, setTimedOut] = useState(false)
+  const trackedQrRef = React.useRef(false)
+
+  useEffect(() => {
+    if (trackedQrRef.current) return
+    if (status?.rechargeStatus === 'PENDING' && status.checkoutUrl) {
+      trackedQrRef.current = true
+      trackFunnelEvent('payos_qr_opened', {
+        source: 'payos_status_page',
+        amount: status.amount,
+        order_code: orderCode,
+      })
+    }
+  }, [status?.rechargeStatus, status?.checkoutUrl, status?.amount, orderCode])
 
   useEffect(() => {
     if (!user || !Number.isInteger(orderCode) || orderCode <= 0) return

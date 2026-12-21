@@ -1,4 +1,5 @@
 import { config } from '@/config'
+import { orders, stocks } from '@/payload-generated-schema'
 import { Order, ProductVariant, Stock } from '@/payload-types'
 import {
   sendOrderCompletedNotification,
@@ -6,6 +7,7 @@ import {
 } from '@/services/novu.service'
 import { createRichTextWithTable } from '@/utilities/RichTextHelper'
 import payloadConfig from '@payload-config'
+import { and, desc, eq, inArray, isNull } from '@payloadcms/db-postgres/drizzle'
 import { hasText } from '@payloadcms/richtext-lexical/shared'
 import { BasePayload, getPayload, type PayloadRequest } from 'payload'
 import { BaseMetadataSchema, OrderProcessor, ProcessResult } from './types'
@@ -100,6 +102,29 @@ export class OrderProcessingService {
 
     let committed = false
     try {
+      // Lock the order row within this transaction to serialize concurrent processing
+      const activeTx = this.getActiveDrizzleTx(payload, transactionID)
+      if (activeTx) {
+        const [lockedOrder] = await activeTx
+          .select({ id: orders.id, status: orders.status })
+          .from(orders)
+          .where(eq(orders.id, orderId))
+          .for('update')
+
+        if (!lockedOrder) {
+          return {
+            success: false,
+            message: 'Order not found',
+          }
+        }
+        if (lockedOrder.status !== 'IN_QUEUE') {
+          return {
+            success: false,
+            message: `Order status is ${lockedOrder.status}, only IN_QUEUE orders can be auto-processed`,
+          }
+        }
+      }
+
       const order = await this.fetchOrder(payload, orderId, transactionID)
       const productVariant = order.productVariant
 
@@ -202,6 +227,12 @@ export class OrderProcessingService {
     }
   }
 
+  private getActiveDrizzleTx(payload: BasePayload, transactionID: string | number) {
+    const sessions = (payload.db as unknown as { sessions?: Record<string, { db?: any }> })
+      ?.sessions
+    return sessions?.[String(transactionID)]?.db
+  }
+
   private toProcessResult(result: InternalProcessResult): ProcessResult {
     const { completedOrder: _completedOrder, ...processResult } = result
     return processResult
@@ -268,13 +299,35 @@ export class OrderProcessingService {
     }
 
     if (productVariant.autoProcess === 'key') {
-      const { docs: stocksAvailable } = await payload.find({
-        collection: 'stocks',
-        where: { productVariant: { equals: productVariant.id }, order: { equals: null } },
-        limit: order.quantity,
-        sort: '-createdAt',
-        req: { transactionID },
-      })
+      const activeTx = this.getActiveDrizzleTx(payload, transactionID)
+      let stocksAvailable: Stock[]
+
+      if (activeTx) {
+        // Lock unclaimed stock rows with FOR UPDATE SKIP LOCKED to prevent concurrent overselling
+        const lockedRows = await activeTx
+          .select({
+            id: stocks.id,
+            data: stocks.data,
+            productVariant: stocks.productVariant,
+            order: stocks.order,
+          })
+          .from(stocks)
+          .where(and(eq(stocks.productVariant, productVariant.id), isNull(stocks.order)))
+          .orderBy(desc(stocks.createdAt))
+          .limit(order.quantity)
+          .for('update', { skipLocked: true })
+
+        stocksAvailable = lockedRows as unknown as Stock[]
+      } else {
+        const { docs } = await payload.find({
+          collection: 'stocks',
+          where: { productVariant: { equals: productVariant.id }, order: { equals: null } },
+          limit: order.quantity,
+          sort: '-createdAt',
+          req: { transactionID },
+        })
+        stocksAvailable = docs
+      }
 
       if (stocksAvailable.length < order.quantity) {
         return {
@@ -341,22 +394,47 @@ export class OrderProcessingService {
       })),
     })
 
-    const autoProcessUser = getAutoProcessUser()
-    await payload.update({
-      collection: 'stocks',
-      where: {
-        id: {
-          in: stocksAvailable.map((stock) => stock.id),
+    const stockIds = stocksAvailable.map((stock) => stock.id)
+    const activeTx = this.getActiveDrizzleTx(payload, transactionID)
+
+    if (activeTx) {
+      // Atomically claim only unclaimed stock rows and verify exact count
+      const claimedRows = await activeTx
+        .update(stocks)
+        .set({ order: order.id })
+        .where(and(inArray(stocks.id, stockIds), isNull(stocks.order)))
+        .returning({ id: stocks.id })
+
+      if (claimedRows.length !== order.quantity) {
+        throw new Error('Concurrent stock conflict: failed to claim requested stock quantity')
+      }
+    } else {
+      const autoProcessUser = getAutoProcessUser()
+      await payload.update({
+        collection: 'stocks',
+        where: {
+          and: [
+            {
+              id: {
+                in: stockIds,
+              },
+            },
+            {
+              order: {
+                equals: null,
+              },
+            },
+          ],
         },
-      },
-      data: {
-        order: order.id,
-      },
-      user: autoProcessUser as any,
-      req: getAutoProcessReq(transactionID, autoProcessUser),
-      context: { isAutoProcess: true },
-      overrideAccess: true,
-    })
+        data: {
+          order: order.id,
+        },
+        user: autoProcessUser as any,
+        req: getAutoProcessReq(transactionID, autoProcessUser),
+        context: { isAutoProcess: true },
+        overrideAccess: true,
+      })
+    }
 
     await this.updateProductVariantStockStatus(payload, productVariant, transactionID)
 

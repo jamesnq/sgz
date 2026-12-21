@@ -1,16 +1,29 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { LogOut, Menu } from 'lucide-react'
 
-import type { Header as HeaderType } from '@/payload-types'
 import { Routes } from '@/utilities/routes'
-import { Menu } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from '@/components/ui/sheet'
-import { HeaderSearch } from '../HeaderSearch.client'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet'
 import { Logo } from '@/components/Logo/Logo'
+import { UserBalanceWidget } from '@/components/display-balance'
+import NovuInbox from '@/components/novu-inbox'
+import { useAuth } from '@/providers/Auth'
+import { cn } from '@/utilities/ui'
+
+import { HeaderSearch } from '../HeaderSearch.client'
+import AuthDialog from '../AuthDialog'
+import { useAffiliateStatus } from '../Component.client'
 
 export const navItems = [
   { label: 'Trang chủ', href: Routes.HOME, sectionId: 'hero-section' },
@@ -19,18 +32,13 @@ export const navItems = [
   { label: 'Liên hệ', href: '#footer', sectionId: 'footer' },
 ]
 
-
-
-export const HeaderNav: React.FC<{ data: HeaderType }> = ({}) => {
+export const HeaderNav: React.FC = () => {
   const pathname = usePathname()
-  
-  const navItemsRef = navItems
 
   return (
-    <nav className="flex gap-8 items-center font-sans">
-      {navItemsRef.map((item, i) => {
+    <nav aria-label="Điều hướng chính" className="flex gap-7 items-center font-sans text-sm">
+      {navItems.map((item) => {
         let isActive = false
-
         if (item.href === '/') {
           isActive = pathname === '/'
         } else if (!item.href.includes('#')) {
@@ -39,13 +47,14 @@ export const HeaderNav: React.FC<{ data: HeaderType }> = ({}) => {
 
         return (
           <Link
-            key={i}
+            key={item.href}
             href={item.href}
-            className={
+            className={cn(
+              'py-1 transition-colors duration-200',
               isActive
-                ? 'text-sgz-primary font-bold border-b-2 border-sgz-primary pb-1 transition-all duration-300 ease-out'
-                : 'text-sgz-textMuted font-medium hover:text-sgz-primary transition-all duration-300 ease-out'
-            }
+                ? 'text-primary-text font-semibold border-b-2 border-primary'
+                : 'text-muted-foreground font-medium hover:text-foreground',
+            )}
           >
             {item.label}
           </Link>
@@ -55,58 +64,48 @@ export const HeaderNav: React.FC<{ data: HeaderType }> = ({}) => {
   )
 }
 
-import { UserBalanceWidget } from '@/components/display-balance'
-import NovuInbox from '@/components/novu-inbox'
-import AuthDialog from '../AuthDialog'
-import { useAuth } from '@/providers/Auth'
-import { LogOut } from 'lucide-react'
-
-export const MobileNav: React.FC<{ data: HeaderType }> = ({}) => {
+export const MobileNav: React.FC<{ santaHat?: boolean }> = ({ santaHat = false }) => {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const { user, logout } = useAuth()
-  const [isAffiliate, setIsAffiliate] = useState(false)
-
-  useEffect(() => {
-    if (!user) {
-      setIsAffiliate(false)
-      return
-    }
-    fetch('/api/affiliate/status')
-      .then((res) => res.json())
-      .then((data) => setIsAffiliate(!!data?.isAffiliate))
-      .catch(() => setIsAffiliate(false))
-  }, [user])
+  const { data: isAffiliate = false } = useAffiliateStatus(user?.id)
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="lg:hidden shrink-0 text-white hover:bg-sgz-surface hover:text-sgz-primary">
-          <Menu className="h-6 w-6" />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Mở menu"
+          className="lg:hidden size-9 shrink-0 rounded-lg text-foreground hover:bg-surface-hover"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
         </Button>
       </SheetTrigger>
       <SheetContent
         side="right"
         tabIndex={-1}
-        className="w-[300px] sm:w-[350px] bg-sgz-dark border-l-sgz-border overflow-y-auto flex flex-col p-6 outline-none focus:outline-none"
+        className="w-[300px] sm:w-[340px] bg-background border-l border-border overflow-y-auto flex flex-col p-6 outline-none focus:outline-none"
         onOpenAutoFocus={(e) => {
           e.preventDefault()
           const container = (e.currentTarget || e.target) as HTMLElement | null
           container?.focus()
         }}
       >
-        <SheetHeader className="pb-6 border-b border-sgz-border text-left">
+        <SheetHeader className="pb-5 border-b border-border text-left">
           <SheetTitle asChild>
             <Link href={Routes.HOME} onClick={() => setOpen(false)} className="inline-block">
-              <Logo loading="lazy" className="h-[32px] w-auto" />
+              <Logo loading="lazy" santaHat={santaHat} className="h-[34px] w-auto" />
             </Link>
           </SheetTitle>
-          <SheetDescription className="hidden">Menu</SheetDescription>
+          <SheetDescription className="hidden">Menu điều hướng</SheetDescription>
         </SheetHeader>
-        <div className="py-6 flex flex-col gap-6 flex-1">
-          <HeaderSearch className="w-full flex" inputTabIndex={-1} />
-          <nav className="flex flex-col gap-4">
-            {navItems.map((item, i) => {
+
+        <div className="py-5 flex flex-col gap-5 flex-1">
+          <HeaderSearch className="w-full flex" />
+          <nav aria-label="Điều hướng di động" className="flex flex-col gap-3">
+            {navItems.map((item) => {
               let isActive = false
               if (item.href === '/') {
                 isActive = pathname === '/'
@@ -116,14 +115,15 @@ export const MobileNav: React.FC<{ data: HeaderType }> = ({}) => {
 
               return (
                 <Link
-                  key={i}
+                  key={item.href}
                   href={item.href}
                   onClick={() => setOpen(false)}
-                  className={
+                  className={cn(
+                    'py-1 text-base transition-colors',
                     isActive
-                      ? 'text-sgz-primary font-bold text-lg'
-                      : 'text-sgz-textMuted font-medium hover:text-white text-lg transition-colors'
-                  }
+                      ? 'text-primary-text font-semibold'
+                      : 'text-muted-foreground font-medium hover:text-foreground',
+                  )}
                 >
                   {item.label}
                 </Link>
@@ -132,23 +132,35 @@ export const MobileNav: React.FC<{ data: HeaderType }> = ({}) => {
           </nav>
         </div>
 
-        <div className="pt-6 border-t border-sgz-border mt-auto pb-2">
+        <div className="pt-5 border-t border-border mt-auto pb-2">
           {user ? (
             <div className="flex flex-col gap-4">
-              <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-2">
                 <UserBalanceWidget />
                 <NovuInbox />
               </div>
-              <div className="bg-sgz-surface rounded-xl p-3 flex items-center justify-between border border-sgz-border">
+              <div className="bg-card rounded-xl p-3 flex items-center justify-between border border-border">
                 <div className="flex flex-col overflow-hidden mr-3">
-                  <span className="text-white font-semibold text-sm">Tài khoản</span>
-                  <span className="text-sgz-textMuted text-xs truncate w-full">{user.email}</span>
+                  <span className="text-foreground font-semibold text-sm">Tài khoản</span>
+                  <span className="text-muted-foreground text-xs truncate w-full">
+                    {user.email}
+                  </span>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => { logout(); setOpen(false) }} className="text-red-400 hover:text-red-300 hover:bg-red-400/10 shrink-0">
-                  <LogOut className="h-5 w-5" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Đăng xuất"
+                  onClick={() => {
+                    logout()
+                    setOpen(false)
+                  }}
+                  className="text-error hover:bg-destructive/15 shrink-0"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>
-              <div className="grid grid-cols-2 gap-2 mt-2">
+              <div className="grid grid-cols-2 gap-2">
                 {Routes.USER_NAV.filter((item) => {
                   if (item.href === Routes.AFFILIATE && !isAffiliate) {
                     return false
@@ -159,10 +171,10 @@ export const MobileNav: React.FC<{ data: HeaderType }> = ({}) => {
                     key={item.label}
                     href={item.href}
                     onClick={() => setOpen(false)}
-                    className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-lg bg-white/5 hover:bg-sgz-primary/20 hover:text-sgz-primary transition-colors text-xs text-gray-300 font-medium text-center"
+                    className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-lg bg-card border border-border hover:border-primary/50 hover:text-primary-text transition-colors text-xs text-foreground/90 font-medium text-center"
                   >
-                    <item.icon className="h-5 w-5" />
-                    {item.label}
+                    <item.icon className="h-4 w-4" aria-hidden="true" />
+                    <span>{item.label}</span>
                   </Link>
                 ))}
               </div>
@@ -170,7 +182,7 @@ export const MobileNav: React.FC<{ data: HeaderType }> = ({}) => {
           ) : (
             <div className="flex flex-col gap-3">
               <AuthDialog>
-                <Button className="w-full font-bold bg-sgz-primary hover:bg-sgz-primary/80 text-sgz-dark">
+                <Button className="w-full font-semibold bg-primary hover:bg-primary-hover text-primary-foreground">
                   Đăng nhập
                 </Button>
               </AuthDialog>
@@ -181,4 +193,3 @@ export const MobileNav: React.FC<{ data: HeaderType }> = ({}) => {
     </Sheet>
   )
 }
-

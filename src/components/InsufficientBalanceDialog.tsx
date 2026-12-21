@@ -38,14 +38,15 @@ export function InsufficientBalanceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md border-[#2e2e38] bg-[#16161e] text-white">
         <DialogHeader>
-          <DialogTitle className="text-white mt-1">Số dư chưa đủ</DialogTitle>
+          <DialogTitle className="text-white mt-1">
+            {balance > 0 ? 'Thanh toán phần còn thiếu' : 'Thanh toán đơn hàng'}
+          </DialogTitle>
           <DialogDescription className="text-white/60">
-            Thanh toán phần còn thiếu bằng QR ngân hàng, đơn hàng sẽ được tạo ngay khi thanh toán
-            thành công.
+            Quét mã QR ngân hàng (0% phí), đơn hàng được tạo tự động ngay khi thanh toán thành công.
           </DialogDescription>
         </DialogHeader>
 
-        <dl className="space-y-2 rounded-xl border border-[#2e2e38] bg-[#0f0f13] p-4 text-sm">
+        <dl className="space-y-2 rounded-xl border border-[#2e2e38] bg-[#0f0f13] p-4 text-sm tabular-nums">
           <div className="flex justify-between">
             <dt className="text-white/60">Tổng đơn hàng</dt>
             <dd className="font-semibold">{formatPrice(totalPrice)}</dd>
@@ -88,7 +89,7 @@ export function InsufficientBalanceDialog({
             onClick={onRecharge}
           >
             <Wallet className="mr-2 size-4" />
-            Nạp tiền vào ví (thẻ cào, số tiền khác)
+            Nạp số tiền khác vào ví
           </Button>
         </DialogFooter>
       </DialogContent>

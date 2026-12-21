@@ -1,8 +1,17 @@
+import { hasRole } from '@/access/hasRoles'
+import { noOne } from '@/access/noOne'
 import { Users } from '@/collections/Users'
 import { managerGroup } from '@/utilities/constants'
-import { CollectionConfig } from 'payload'
+import type { Access, CollectionConfig } from 'payload'
 import { withAdminAccountCollection } from 'payload-auth-plugin/collection'
-export const Accounts: CollectionConfig = withAdminAccountCollection(
+
+const adminOrOwnAccount: Access = async ({ req }) => {
+  if (await hasRole(['admin'])({ req })) return true
+  if (!req.user?.id) return false
+  return { user: { equals: req.user.id } }
+}
+
+const baseAccounts = withAdminAccountCollection(
   {
     slug: 'accounts',
     admin: {
@@ -12,3 +21,14 @@ export const Accounts: CollectionConfig = withAdminAccountCollection(
   },
   Users.slug,
 )
+
+export const Accounts: CollectionConfig = {
+  ...baseAccounts,
+  access: {
+    admin: hasRole(['admin']),
+    read: adminOrOwnAccount,
+    create: noOne,
+    update: noOne,
+    delete: hasRole(['admin']),
+  },
+}

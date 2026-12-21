@@ -1,6 +1,5 @@
 'use client'
 
-import { useHeaderTheme } from '@/providers/HeaderTheme'
 import React, { useEffect, useMemo, useState } from 'react'
 import { createContext, useContextSelector } from 'use-context-selector'
 
@@ -16,30 +15,9 @@ import { fields } from '@/blocks/Form/fields'
 import AuthDialog from '@/collections/Globals/Header/AuthDialog'
 import { RechargeDialog } from '@/components/recharge-dialog'
 import { RecentlyViewed } from '@/components/RecentlyViewed'
+import { ProductCard } from '@/components/ProductCard'
 import { addRecentlyViewed } from '@/utilities/recentlyViewed'
 import RichText from '@/components/RichText'
-import { DisplayProductStatus } from '@/components/display-product-status'
-import { Shell } from '@/components/shell'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from '@/components/ui/drawer'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -48,27 +26,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { config } from '@/config'
-import { getProductCardStyles } from '@/lib/product-card-styles'
 import { useAuth } from '@/providers/Auth'
 import calculateDiscountPercentage from '@/utilities/calculateDiscountPercentage'
 import { workingTime, instantDelivery } from '@/utilities/constants-react'
 import { formatPrice } from '@/utilities/formatPrice'
-import { formatSold } from '@/utilities/formatSold'
 import { Routes } from '@/utilities/routes'
 import { cn } from '@/utilities/ui'
+import { trackFunnelEvent } from '@/utilities/analytics'
 import { useActionWarper } from '@/utilities/useActionWarper'
 import { validateRequiredFields } from '@/utilities/validateFormFields'
 import { hasText } from '@payloadcms/richtext-lexical/shared'
 import {
   ArrowDown,
-  ArrowUpDown,
   Loader2,
   MinusIcon,
   PlusIcon,
-  Search,
   TriangleAlert,
-  ShoppingCart,
   ChevronLeft,
   ChevronRight,
   Tag,
@@ -205,6 +178,15 @@ function ProductPageProvider({
       // Update the current variant
       setCurrentVariant(variant)
 
+      trackFunnelEvent('variant_selected', {
+        product_id: product.id,
+        product_slug: product.slug,
+        variant_id: variant.id,
+        variant_name: variant.name,
+        price: variant.price,
+        status: variant.status,
+      })
+
       // Update quantity based on variant limits
       setQuantity((prevQuantity) => {
         if (prevQuantity === 0) return Math.min(variant.min, variant.max)
@@ -225,7 +207,7 @@ function ProductPageProvider({
         previousFormIdRef.current = newFormId
       }
     },
-    [getInitShippingInfo, setVariantParam],
+    [getInitShippingInfo, setVariantParam, product.id, product.slug],
   )
 
   return (
@@ -263,7 +245,7 @@ function Head() {
   const product = useProductPageContext((state) => state.product)
   const currentVariant = useProductPageContext((state) => state.currentVariant)
   return (
-    <section className="rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+    <section className="rounded-2xl overflow-hidden border border-border shadow-2xl">
       <Media
         resource={currentVariant?.image || product.image}
         imgClassName="w-full h-auto object-cover aspect-video lg:aspect-auto max-h-[500px]"
@@ -271,364 +253,6 @@ function Head() {
         priority={true}
       />
     </section>
-  )
-}
-
-// Memoized ProductVariantCard component with custom comparison function
-const MemoizedProductVariantCard = React.memo(
-  function ProductVariantCardInner({
-    productVariant,
-    className,
-    currentVariantId,
-    setCurrentVariant,
-    productImage,
-  }: {
-    productVariant: ProductVariant
-    className?: string
-    currentVariantId?: number
-    setCurrentVariant: (variant: ProductVariant) => void
-    productImage: any
-  }) {
-    const styles = getProductCardStyles()
-    const discountPercentage = useMemo(
-      () => calculateDiscountPercentage(productVariant.originalPrice, productVariant.price),
-      [productVariant.originalPrice, productVariant.price],
-    )
-
-    return (
-      <div className={styles.wrapper}>
-        <Card
-          onClick={() => {
-            setCurrentVariant(productVariant)
-          }}
-          className={cn(
-            'flex h-[96px] text-sm cursor-pointer',
-            styles.card,
-            className,
-            currentVariantId &&
-              currentVariantId === productVariant.id &&
-              'bg-secondary border-primary',
-            'max-md:text-xs',
-          )}
-        >
-          <div className={cn('h-[96px] w-[72px]', styles.mediaContainer)}>
-            <Media
-              resource={productVariant.image || productImage}
-              imgClassName={cn('absolute h-[96px] w-[72px] ease-in-out object-cover', styles.media)}
-              size="72px"
-            />
-          </div>
-          <div className="flex flex-[3] items-start gap-1 p-1">
-            <div className="flex h-full flex-1 flex-col justify-between">
-              <div className={styles.name + ' max-md:line-clamp-2 line-clamp-3'}>
-                {productVariant.name}
-              </div>
-              <DisplayProductStatus status={productVariant.status} />
-            </div>
-            <div className="flex flex-col items-end gap-1">
-              <div className={cn('font-bold', styles.price)}>
-                {formatPrice(productVariant.price, 'VND')}
-              </div>
-              {discountPercentage > 0 && (
-                <>
-                  <div className="text-gray-500 line-through">
-                    {formatPrice(productVariant.originalPrice, 'VND')}
-                  </div>
-                  <Badge className={cn(styles.badge, 'text-xs px-1 py-0')}>
-                    -{discountPercentage.toFixed(0)}%
-                  </Badge>
-                </>
-              )}
-            </div>
-          </div>
-        </Card>
-      </div>
-    )
-  },
-  (prevProps, nextProps) => {
-    // Only re-render if these specific props change
-    return (
-      prevProps.productVariant.id === nextProps.productVariant.id &&
-      prevProps.className === nextProps.className &&
-      prevProps.currentVariantId === nextProps.currentVariantId &&
-      prevProps.productVariant.price === nextProps.productVariant.price &&
-      prevProps.productVariant.originalPrice === nextProps.productVariant.originalPrice &&
-      prevProps.productVariant.status === nextProps.productVariant.status
-    )
-  },
-)
-
-// Wrapper component that gets context values and passes them as props
-function ProductVariantCard({
-  productVariant,
-  className,
-}: {
-  productVariant: ProductVariant
-  className?: string
-}) {
-  const setCurrentVariant = useProductPageContext((state) => state.setCurrentVariant)
-  const currentVariant = useProductPageContext((state) => state.currentVariant)
-  const product = useProductPageContext((state) => state.product)
-
-  return (
-    <MemoizedProductVariantCard
-      productVariant={productVariant}
-      className={className}
-      currentVariantId={currentVariant?.id}
-      setCurrentVariant={setCurrentVariant}
-      productImage={product.image}
-    />
-  )
-}
-
-// Hook for filtering and sorting product variants
-function useProductVariantFilter(variants: ProductVariant[]) {
-  const [filteredVariants, setFilteredVariants] = useState<ProductVariant[]>(variants || [])
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc' | ''>('')
-
-  // Get unique statuses for filter options
-  const statuses = useMemo(() => {
-    const statusSet = new Set<string>()
-    variants?.forEach((variant) => {
-      if (variant.status) statusSet.add(variant.status)
-    })
-    return Array.from(statusSet)
-  }, [variants])
-
-  // Filter and sort variants
-  useEffect(() => {
-    let result = [...(variants || [])]
-
-    // Apply search filter
-    if (searchTerm) {
-      result = result.filter((variant) =>
-        variant.name?.toLowerCase().includes(searchTerm.toLowerCase()),
-      )
-    }
-
-    // Apply status filter
-    if (statusFilter !== 'all') {
-      result = result.filter((variant) => variant.status === statusFilter)
-    }
-
-    // Apply sorting only if a sort order is selected
-    if (sortOrder) {
-      result.sort((a, b) => {
-        if (sortOrder === 'asc') {
-          return a.price - b.price
-        } else {
-          return b.price - a.price
-        }
-      })
-    }
-
-    setFilteredVariants(result)
-  }, [variants, searchTerm, statusFilter, sortOrder])
-
-  return {
-    filteredVariants,
-    searchTerm,
-    setSearchTerm,
-    statusFilter,
-    setStatusFilter,
-    sortOrder,
-    setSortOrder,
-    statuses,
-  }
-}
-
-// Reusable filter controls component
-function ProductVariantFilterControls({
-  searchTerm,
-  setSearchTerm,
-  statusFilter,
-  setStatusFilter,
-  sortOrder,
-  setSortOrder,
-  statuses,
-  className,
-}: {
-  searchTerm: string
-  setSearchTerm: (value: string) => void
-  statusFilter: string
-  setStatusFilter: (value: string) => void
-  sortOrder: 'asc' | 'desc' | ''
-  setSortOrder: (value: 'asc' | 'desc' | '') => void
-  statuses: string[]
-  className?: string
-}) {
-  return (
-    <div className={cn('flex flex-col gap-4', className)}>
-      <div className="flex items-center justify-end">
-        <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-1">
-                <ArrowUpDown className="h-4 w-4" />
-                {sortOrder === 'asc'
-                  ? 'Giá tăng dần'
-                  : sortOrder === 'desc'
-                    ? 'Giá giảm dần'
-                    : 'Sắp xếp giá'}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuRadioGroup
-                value={sortOrder}
-                onValueChange={(value) => setSortOrder(value as 'asc' | 'desc' | '')}
-              >
-                <DropdownMenuRadioItem value="">Mặc định</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="asc">Giá tăng dần</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="desc">Giá giảm dần</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[130px]">
-              <SelectValue placeholder="Trạng thái" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Tất cả</SelectItem>
-              {statuses.map((status) => (
-                <SelectItem key={status} value={status}>
-                  <div className="flex items-center gap-2">
-                    <DisplayProductStatus status={status} />
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="relative">
-        <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input
-          placeholder="Tìm kiếm sản phẩm..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="pl-8"
-        />
-      </div>
-    </div>
-  )
-}
-
-// Reusable empty state component
-function NoProductVariantsFound() {
-  return (
-    <div className="py-4 text-center text-muted-foreground">Không tìm thấy sản phẩm phù hợp</div>
-  )
-}
-
-function ProductVariantsDrawer({
-  productVariants,
-  className,
-}: {
-  productVariants: ProductVariant[]
-  className?: string
-}) {
-  const {
-    filteredVariants,
-    searchTerm,
-    setSearchTerm,
-    statusFilter,
-    setStatusFilter,
-    sortOrder,
-    setSortOrder,
-    statuses,
-  } = useProductVariantFilter(productVariants)
-
-  const canBuyVariants = useMemo(
-    () => productVariants.filter((variant) => variant.status !== 'STOPPED'),
-    [productVariants],
-  )
-  return (
-    <Card className={cn('w-full p-6', className)}>
-      <div className="justify-center">
-        <Drawer>
-          <DrawerTrigger asChild className="w-full flex items-center justify-center">
-            <Button className="w-full font-bold">
-              Chọn {canBuyVariants.length > 0 ? canBuyVariants.length : ''} sản phẩm khác
-            </Button>
-          </DrawerTrigger>
-          <DrawerContent className="max-h-[85%]">
-            <DrawerHeader>
-              <DrawerTitle className="text-lg font-semibold">Sản phẩm</DrawerTitle>
-              <DrawerDescription></DrawerDescription>
-            </DrawerHeader>
-            <ProductVariantFilterControls
-              searchTerm={searchTerm}
-              setSearchTerm={setSearchTerm}
-              statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
-              sortOrder={sortOrder}
-              setSortOrder={setSortOrder}
-              statuses={statuses}
-              className="p-4 pt-0"
-            />
-            <div className="no-scrollbar overflow-y-auto px-4 pt-1">
-              {filteredVariants.length > 0 ? (
-                filteredVariants.map((x) => (
-                  <ProductVariantCard key={x.id} productVariant={x} className="h-16 mb-2" />
-                ))
-              ) : (
-                <NoProductVariantsFound />
-              )}
-            </div>
-            <DrawerFooter className="mt-6">
-              <DrawerClose asChild>
-                <Button className="w-full">Chọn sản phẩm</Button>
-              </DrawerClose>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      </div>
-    </Card>
-  )
-}
-
-// Filter and sort component for product variants
-function FilterProductVariants({ variants }: { variants: ProductVariant[] }) {
-  const {
-    filteredVariants,
-    searchTerm,
-    setSearchTerm,
-    statusFilter,
-    setStatusFilter,
-    sortOrder,
-    setSortOrder,
-    statuses,
-  } = useProductVariantFilter(variants)
-
-  return (
-    <Card className="w-full">
-      <CardHeader className="pb-2">
-        <ProductVariantFilterControls
-          searchTerm={searchTerm}
-          setSearchTerm={setSearchTerm}
-          statusFilter={statusFilter}
-          setStatusFilter={setStatusFilter}
-          sortOrder={sortOrder}
-          setSortOrder={setSortOrder}
-          statuses={statuses}
-        />
-      </CardHeader>
-      <CardContent>
-        <div className="grid grid-flow-row grid-cols-1 lg:grid-cols-2 gap-x-1 gap-y-2">
-          {filteredVariants.length > 0 ? (
-            filteredVariants.map((variant) => (
-              <ProductVariantCard key={variant.id} productVariant={variant} />
-            ))
-          ) : (
-            <NoProductVariantsFound />
-          )}
-        </div>
-      </CardContent>
-    </Card>
   )
 }
 
@@ -656,7 +280,7 @@ const MemoizedShippingForm = React.memo(
     return (
       <div
         id="shipping-form"
-        className="bg-[#16161e] border border-white/10 rounded-2xl p-6 shadow-xl w-full overflow-hidden"
+        className="bg-card border border-border rounded-2xl p-6 shadow-xl w-full overflow-hidden"
       >
         <h2 className="text-xl font-bold text-white mb-4">Thông tin đơn hàng</h2>
         <div>
@@ -710,6 +334,7 @@ const MemoizedCheckoutButton = React.memo(function CheckoutButtonInner({
 }) {
   const router = useRouter()
   const { executeAsync, isExecuting } = useActionWarper(checkoutAction)
+  const product = useProductPageContext((state) => state.product)
   const currentVariant = useProductPageContext((state) => state.currentVariant)
   const quantity = useProductPageContext((state) => state.quantity)
   const shippingInfo = useProductPageContext((state) => state.shippingInfo)
@@ -783,13 +408,22 @@ const MemoizedCheckoutButton = React.memo(function CheckoutButtonInner({
     }
 
     // Nếu số dư không đủ: đề xuất thanh toán phần thiếu qua PayOS
+    trackFunnelEvent('checkout_clicked', {
+      product_id: product.id,
+      variant_id: currentVariant.id,
+      quantity,
+      total_price: totalPrice,
+      voucher_code: voucherCode || undefined,
+      needs_topup: missingAmount > 0,
+    })
+
     if (missingAmount > 0) {
       setShortfallOpen(true)
       return
     }
 
     payWithBalance()
-  }, [inForm, isFormValid, missingAmount, payWithBalance])
+  }, [inForm, isFormValid, missingAmount, payWithBalance, product.id, currentVariant.id, quantity, totalPrice, voucherCode])
 
   const payNow = React.useCallback(() => {
     // Open the tab inside the click handler: opening it after the server responds gets popup-blocked
@@ -812,6 +446,14 @@ const MemoizedCheckoutButton = React.memo(function CheckoutButtonInner({
       }
       if (!data.checkoutUrl) return
 
+      trackFunnelEvent('payos_qr_opened', {
+        source: 'shortfall_checkout',
+        amount: missingAmount,
+        order_code: data.orderCode,
+        product_id: product.id,
+        variant_id: currentVariant.id,
+      })
+
       if (payTab && !payTab.closed) {
         payTab.location.href = data.checkoutUrl
         // This tab follows the payment and moves on to the order once the webhook lands
@@ -821,7 +463,7 @@ const MemoizedCheckoutButton = React.memo(function CheckoutButtonInner({
         window.location.href = data.checkoutUrl
       }
     })
-  }, [executePayos, checkoutInput, fetchMe, payWithBalance, router])
+  }, [executePayos, checkoutInput, fetchMe, payWithBalance, router, missingAmount, product.id, currentVariant.id])
 
   const openRecharge = React.useCallback(() => {
     setShortfallOpen(false)
@@ -871,6 +513,9 @@ function CheckoutButton({ inForm }: { inForm?: boolean }) {
   return <MemoizedCheckoutButton inForm={inForm} />
 }
 
+const SAVED_VOUCHER_STORAGE_KEY = 'sgz_saved_voucher'
+const SAVED_VOUCHER_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
 // Voucher code input component
 function VoucherInput() {
   const voucherCode = useProductPageContext((state) => state.voucherCode)
@@ -878,29 +523,83 @@ function VoucherInput() {
   const setAppliedVoucherDiscount = useProductPageContext(
     (state) => state.setAppliedVoucherDiscount,
   )
+  const product = useProductPageContext((state) => state.product)
   const calc = useProductPageContext((state) => state.calc)
   const currentVariant = useProductPageContext((state) => state.currentVariant)
   const { executeAsync, isExecuting } = useActionWarper(validateVoucherAction)
   const [_error, setError] = React.useState<string | null>(null)
   const [applied, setApplied] = React.useState(false)
   const pendingAutoApplyRef = React.useRef(false)
+  const appliedContextRef = React.useRef<{ variantId: number; totalPrice: number } | null>(null)
+  const hasCheckedUrlVoucherRef = React.useRef(false)
 
-  const handleApply = React.useCallback(async (codeOverride?: string) => {
-    const code = codeOverride || voucherCode
-    if (!code.trim()) return
-    setError(null)
-    const result = await executeAsync({
-      voucherCode: code.trim(),
-      totalPrice: calc.totalPrice,
-      productVariantId: currentVariant.id,
-    })
-    if (result?.data) {
-      setAppliedVoucherDiscount(result.data.discountAmount)
-      setApplied(true)
+  const handleApply = React.useCallback(
+    async (codeOverride?: string) => {
+      const code = codeOverride || voucherCode
+      if (!code.trim()) return
+      setError(null)
+      const result = await executeAsync({
+        voucherCode: code.trim(),
+        totalPrice: calc.totalPrice,
+        productVariantId: currentVariant.id,
+      })
+      if (result?.data) {
+        setAppliedVoucherDiscount(result.data.discountAmount)
+        setApplied(true)
+        appliedContextRef.current = {
+          variantId: currentVariant.id,
+          totalPrice: calc.totalPrice,
+        }
+        trackFunnelEvent('voucher_applied', {
+          code: code.trim().toUpperCase(),
+          discount_amount: result.data.discountAmount,
+          product_id: product.id,
+          variant_id: currentVariant.id,
+          total_price: calc.totalPrice,
+        })
+      } else {
+        setAppliedVoucherDiscount(0)
+        setApplied(false)
+        appliedContextRef.current = null
+      }
+    },
+    [voucherCode, calc.totalPrice, currentVariant.id, product.id, executeAsync, setAppliedVoucherDiscount],
+  )
+
+  // Capture ?voucher= or ?ref= from URL (persisted 7 days) and auto-apply once
+  React.useEffect(() => {
+    if (hasCheckedUrlVoucherRef.current || typeof window === 'undefined') return
+    hasCheckedUrlVoucherRef.current = true
+
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const urlCode = (params.get('voucher') || params.get('ref') || '').trim().toUpperCase()
+      if (urlCode) {
+        window.localStorage.setItem(
+          SAVED_VOUCHER_STORAGE_KEY,
+          JSON.stringify({ code: urlCode, expiresAt: Date.now() + SAVED_VOUCHER_TTL_MS }),
+        )
+        setVoucherCode(urlCode)
+        pendingAutoApplyRef.current = true
+        return
+      }
+
+      const rawSaved = window.localStorage.getItem(SAVED_VOUCHER_STORAGE_KEY)
+      if (rawSaved) {
+        const parsed = JSON.parse(rawSaved) as { code?: string; expiresAt?: number }
+        if (parsed.code && parsed.expiresAt && Date.now() < parsed.expiresAt) {
+          setVoucherCode(parsed.code)
+          pendingAutoApplyRef.current = true
+        } else {
+          window.localStorage.removeItem(SAVED_VOUCHER_STORAGE_KEY)
+        }
+      }
+    } catch {
+      // Ignore storage access errors in restricted WebViews
     }
-  }, [voucherCode, calc.totalPrice, currentVariant.id, executeAsync, setAppliedVoucherDiscount])
+  }, [setVoucherCode])
 
-  // Auto-apply when voucher code is set from slideshow
+  // Auto-apply when voucher code is set from slideshow or URL/storage
   React.useEffect(() => {
     if (pendingAutoApplyRef.current && voucherCode.trim()) {
       pendingAutoApplyRef.current = false
@@ -908,11 +607,48 @@ function VoucherInput() {
     }
   }, [voucherCode, handleApply])
 
+  // Re-validate applied voucher whenever variant or quantity (totalPrice) changes
+  React.useEffect(() => {
+    if (!applied || !voucherCode.trim() || !appliedContextRef.current) return
+    const { variantId, totalPrice } = appliedContextRef.current
+    if (variantId === currentVariant.id && totalPrice === calc.totalPrice) return
+
+    let cancelled = false
+    validateVoucherAction({
+      voucherCode: voucherCode.trim(),
+      totalPrice: calc.totalPrice,
+      productVariantId: currentVariant.id,
+    }).then((result) => {
+      if (cancelled) return
+      if (result?.data) {
+        setAppliedVoucherDiscount(result.data.discountAmount)
+        appliedContextRef.current = {
+          variantId: currentVariant.id,
+          totalPrice: calc.totalPrice,
+        }
+      } else {
+        setAppliedVoucherDiscount(0)
+        setApplied(false)
+        appliedContextRef.current = null
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [applied, voucherCode, currentVariant.id, calc.totalPrice, setAppliedVoucherDiscount])
+
   const handleClear = React.useCallback(() => {
     setVoucherCode('')
     setAppliedVoucherDiscount(0)
     setApplied(false)
+    appliedContextRef.current = null
     setError(null)
+    try {
+      window.localStorage.removeItem(SAVED_VOUCHER_STORAGE_KEY)
+    } catch {
+      // Ignore storage access errors
+    }
   }, [setVoucherCode, setAppliedVoucherDiscount])
 
   // Expose auto-apply trigger via a callback that slideshow can use
@@ -929,7 +665,7 @@ function VoucherInput() {
 
   return (
     <div className="space-y-1.5 w-full">
-      <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Voucher</label>
+      <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Voucher</label>
       <div className="flex gap-2">
         <Input
           placeholder="Nhập mã voucher"
@@ -941,19 +677,19 @@ function VoucherInput() {
               setAppliedVoucherDiscount(0)
             }
           }}
-          className="flex-1 bg-[#0f0f13] border-white/10 rounded-lg text-sm text-white focus:ring-[#8b5cf6] focus:border-[#8b5cf6] py-2 h-[42px]"
+          className="flex-1 bg-surface-inset border-border rounded-lg text-sm text-foreground focus:ring-ring focus:border-primary py-2 h-[42px]"
           disabled={applied}
         />
         {applied ? (
           <button
-            className="px-4 py-2 bg-[#2d2d39] hover:bg-[#3d3d4d] text-white rounded-lg text-xs font-bold transition-colors h-[42px]"
+            className="px-4 py-2 bg-secondary hover:bg-surface-hover text-foreground rounded-lg text-xs font-bold transition-colors h-[42px]"
             onClick={handleClear}
           >
             Huỷ
           </button>
         ) : (
           <button
-            className="px-4 py-2 bg-[#2d2d39] hover:bg-[#3d3d4d] text-white rounded-lg text-xs font-bold transition-colors h-[42px] disabled:opacity-50 flex items-center justify-center"
+            className="px-4 py-2 bg-secondary hover:bg-surface-hover text-foreground rounded-lg text-xs font-bold transition-colors h-[42px] disabled:opacity-50 flex items-center justify-center"
             onClick={() => handleApply()}
             disabled={isExecuting || !voucherCode.trim()}
           >
@@ -975,20 +711,20 @@ function getExpirationDisplay(expirationDate: string): { text: string; className
   const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24))
 
   if (diffDays <= 0) {
-    return { text: '⏰ Hết hạn hôm nay!', className: 'text-red-400 font-semibold' }
+    return { text: 'Hết hạn hôm nay', className: 'text-error font-semibold' }
   }
   if (diffDays === 1) {
-    return { text: '⏰ Còn vài giờ!', className: 'text-red-400 font-semibold' }
+    return { text: 'Còn vài giờ', className: 'text-error font-semibold' }
   }
   if (diffDays <= 3) {
-    return { text: `Còn ${diffDays} ngày`, className: 'text-orange-400 font-medium' }
+    return { text: `Còn ${diffDays} ngày`, className: 'text-warning font-medium' }
   }
   if (diffDays <= 7) {
-    return { text: `Còn ${diffDays} ngày`, className: 'text-yellow-400' }
+    return { text: `Còn ${diffDays} ngày`, className: 'text-gold' }
   }
   const d = expiry.getDate().toString().padStart(2, '0')
   const m = (expiry.getMonth() + 1).toString().padStart(2, '0')
-  return { text: `HSD: ${d}/${m}`, className: 'text-gray-400' }
+  return { text: `HSD: ${d}/${m}`, className: 'text-muted-foreground' }
 }
 
 // Format voucher discount value for display
@@ -1123,18 +859,18 @@ function VoucherSlideshow({ onApply }: { onApply: (code: string) => void }) {
                 {pageVouchers.map((voucher) => (
                   <div
                     key={voucher.code}
-                    className="bg-[#0f0f13] border border-white/10 rounded-xl p-3 flex flex-col justify-between gap-3 hover:border-[#8b5cf6]/40 transition-colors h-full"
+                    className="holiday-voucher-ticket rounded-xl p-3 flex flex-col justify-between gap-3 hover:border-primary/50 transition-colors h-full"
                   >
                     <div className="flex flex-col gap-1.5">
                       {/* Voucher code */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <Tag className="w-3.5 h-3.5 text-[#8b5cf6] shrink-0" />
-                          <span className="text-sm font-bold text-white tracking-wide truncate">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <Tag className="w-3.5 h-3.5 text-primary-text shrink-0" />
+                          <span className="text-sm font-bold text-foreground tracking-wide truncate font-mono">
                             {voucher.code}
                           </span>
                         </div>
-                        <span className="text-sm font-bold text-[#8b5cf6]">
+                        <span className="text-sm font-bold text-primary-text tabular-nums shrink-0">
                           {formatVoucherDiscount(voucher)}
                         </span>
                       </div>
@@ -1143,7 +879,7 @@ function VoucherSlideshow({ onApply }: { onApply: (code: string) => void }) {
                       {(voucher.remainingUses !== null || voucher.expirationDate) && (
                         <div className="flex flex-col gap-1 mt-1">
                           {voucher.remainingUses !== null && (
-                            <span className="text-xs text-gray-400">
+                            <span className="text-xs text-muted-foreground tabular-nums">
                               Còn {voucher.remainingUses} lượt
                             </span>
                           )}
@@ -1160,7 +896,7 @@ function VoucherSlideshow({ onApply }: { onApply: (code: string) => void }) {
                     {/* Apply button */}
                     <button
                       onClick={() => onApply(voucher.code)}
-                      className="w-full text-xs font-bold py-2 rounded-lg bg-[#8b5cf6]/15 text-[#8b5cf6] hover:bg-[#8b5cf6]/25 transition-colors border border-[#8b5cf6]/20 mt-1"
+                      className="w-full text-xs font-bold py-2 rounded-lg bg-primary/15 text-primary-text hover:bg-primary/25 transition-colors border border-primary/25 mt-1"
                     >
                       Áp dụng
                     </button>
@@ -1176,7 +912,8 @@ function VoucherSlideshow({ onApply }: { onApply: (code: string) => void }) {
         <div className="flex items-center justify-center mt-4 gap-4">
           <button
             onClick={handlePrev}
-            className="w-8 h-8 rounded-full bg-[#16161e] border border-white/10 hover:bg-[#8b5cf6] hover:border-[#8b5cf6] flex items-center justify-center text-white transition-colors shadow-sm"
+            aria-label="Voucher trước"
+            className="w-8 h-8 rounded-full bg-card border border-border hover:bg-primary hover:border-primary flex items-center justify-center text-foreground hover:text-primary-foreground transition-colors shadow-sm"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -1188,16 +925,17 @@ function VoucherSlideshow({ onApply }: { onApply: (code: string) => void }) {
                 onClick={() => setCurrentPage(i)}
                 className={cn(
                   'h-1.5 rounded-full transition-all duration-300',
-                  currentPage === i ? 'w-6 bg-[#8b5cf6]' : 'w-1.5 bg-gray-600 hover:bg-gray-400',
+                  currentPage === i ? 'w-6 bg-primary' : 'w-1.5 bg-muted-foreground/40 hover:bg-muted-foreground',
                 )}
-                aria-label={`Go to slide ${i + 1}`}
+                aria-label={`Chuyển đến trang ${i + 1}`}
               />
             ))}
           </div>
 
           <button
             onClick={handleNext}
-            className="w-8 h-8 rounded-full bg-[#16161e] border border-white/10 hover:bg-[#8b5cf6] hover:border-[#8b5cf6] flex items-center justify-center text-white transition-colors shadow-sm"
+            aria-label="Voucher tiếp theo"
+            className="w-8 h-8 rounded-full bg-card border border-border hover:bg-primary hover:border-primary flex items-center justify-center text-foreground hover:text-primary-foreground transition-colors shadow-sm"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -1254,20 +992,20 @@ const MemoizedCheckout = React.memo(
       <div
         id="checkout"
         style={{ scrollMarginTop: '100px' }}
-        className={cn('bg-[#16161e] border border-white/10 rounded-2xl p-6 shadow-xl', className)}
+        className={cn('bg-card border border-border rounded-2xl p-6 shadow-xl', className)}
       >
-        <h1 className="text-xl font-bold text-white mb-2 leading-tight">{productTitle}</h1>
+        <h1 className="text-xl font-bold text-foreground mb-2 leading-tight">{productTitle}</h1>
 
-        <div className="flex items-center gap-3 mb-6">
-          <span className="text-2xl font-bold text-[#8b5cf6]">
+        <div className="flex items-center gap-3 mb-6 tabular-nums">
+          <span className="text-2xl font-bold text-primary-text">
             {formatPrice(finalPrice, 'VND')}
           </span>
           {calc.totalDiscountPrice > 0 && (
             <>
-              <span className="text-sm text-gray-500 line-through">
+              <span className="text-sm text-muted-foreground line-through">
                 {formatPrice(calc.totalOriginalPrice, 'VND')}
               </span>
-              <span className="bg-[#8b5cf6]/20 text-[#8b5cf6] text-xs font-bold px-2 py-0.5 rounded">
+              <span className="product-discount-badge text-xs font-bold px-2 py-0.5 rounded">
                 -{discountPercentage}%
               </span>
             </>
@@ -1285,7 +1023,7 @@ const MemoizedCheckout = React.memo(
           >
             {variants?.length > 0 && (
               <div className="space-y-1.5 min-w-0">
-                <label className="text-xs font-medium text-gray-500 uppercase tracking-wider block whitespace-nowrap">
+                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider block whitespace-nowrap">
                   Phiên bản
                 </label>
                 <Select
@@ -1297,7 +1035,7 @@ const MemoizedCheckout = React.memo(
                     }
                   }}
                 >
-                  <SelectTrigger className="w-full bg-[#0f0f13] border-white/10 rounded-lg text-sm text-white focus:ring-[#8b5cf6] focus:border-[#8b5cf6] h-[42px]">
+                  <SelectTrigger className="w-full bg-surface-inset border-border rounded-lg text-sm text-foreground focus:ring-ring focus:border-primary h-[42px]">
                     <SelectValue placeholder="Chọn phiên bản" />
                   </SelectTrigger>
                   <SelectContent>
@@ -1315,15 +1053,16 @@ const MemoizedCheckout = React.memo(
               <div
                 className={cn('space-y-1.5', variants?.length > 0 && 'min-w-[112px]')}
               >
-                <label className="text-xs font-medium text-gray-500 uppercase tracking-wider block whitespace-nowrap text-center">
+                <label className="text-xs font-medium text-muted-foreground uppercase tracking-wider block whitespace-nowrap text-center">
                   Số lượng
                 </label>
-                <div className="flex items-center justify-between bg-[#0f0f13] border border-white/10 rounded-lg p-1 w-full h-[42px]">
+                <div className="flex items-center justify-between bg-surface-inset border border-border rounded-lg p-1 w-full h-[42px] focus-within:ring-2 focus-within:ring-ring">
                   <button
                     id={`decrement-quantity`}
                     disabled={quantity <= currentVariant.min}
                     type="button"
-                    className="w-7 h-7 flex shrink-0 items-center justify-center hover:bg-white/5 rounded text-white disabled:opacity-50"
+                    aria-label="Giảm số lượng"
+                    className="w-7 h-7 flex shrink-0 items-center justify-center hover:bg-surface-hover rounded text-foreground disabled:opacity-50"
                     onClick={() => decQuantity()}
                   >
                     <MinusIcon className="size-3" aria-hidden="true" />
@@ -1332,7 +1071,8 @@ const MemoizedCheckout = React.memo(
                     type="number"
                     inputMode="numeric"
                     min={1}
-                    className="w-full min-w-[2.25rem] px-1 text-sm font-bold text-center text-white bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:outline-none"
+                    aria-label="Số lượng"
+                    className="w-full min-w-[2.25rem] px-1 text-sm font-bold text-center text-foreground tabular-nums bg-transparent [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:outline-none"
                     value={editingQuantity !== undefined ? editingQuantity : quantity}
                     onFocus={() => setEditingQuantity(quantity)}
                     onChange={handleQuantityChange}
@@ -1342,7 +1082,8 @@ const MemoizedCheckout = React.memo(
                     id={`increment-quantity`}
                     disabled={quantity >= currentVariant.max}
                     type="button"
-                    className="w-7 h-7 flex shrink-0 items-center justify-center hover:bg-white/5 rounded text-white disabled:opacity-50"
+                    aria-label="Tăng số lượng"
+                    className="w-7 h-7 flex shrink-0 items-center justify-center hover:bg-surface-hover rounded text-foreground disabled:opacity-50"
                     onClick={() => incQuantity()}
                   >
                     <PlusIcon className="size-3" aria-hidden="true" />
@@ -1356,31 +1097,37 @@ const MemoizedCheckout = React.memo(
 
           {currentVariant.status !== 'STOPPED' && <VoucherInput />}
 
-          <div className="pt-6 border-t border-white/5 flex items-center justify-between flex-wrap gap-2">
-            <span className="text-sm font-medium text-gray-400">Tổng thanh toán:</span>
-            <div className="flex flex-col items-end gap-1 text-right">
+          <div className="pt-6 border-t border-border flex items-center justify-between flex-wrap gap-2">
+            <span className="text-sm font-medium text-muted-foreground">Tổng thanh toán:</span>
+            <div className="flex flex-col items-end gap-1 text-right tabular-nums">
               {appliedVoucherDiscount > 0 && currentVariant.status !== 'STOPPED' && (
-                <span className="text-sm text-green-500">
+                <span className="text-sm text-success">
                   Khuyến mãi: -{formatPrice(appliedVoucherDiscount, 'VND')}
                 </span>
               )}
-              <span className="text-xl font-bold text-white">{formatPrice(currentVariant.status === 'STOPPED' ? calc.totalPrice : finalPrice, 'VND')}</span>
+              <span className="text-xl font-bold text-foreground">{formatPrice(currentVariant.status === 'STOPPED' ? calc.totalPrice : finalPrice, 'VND')}</span>
             </div>
           </div>
 
           {currentVariant.status === 'STOPPED' && (
             <div className="bg-orange-500/10 border border-orange-500/20 p-4 rounded-xl flex flex-col gap-3 mt-4">
-              <div className="flex items-center gap-2 text-orange-400">
+              <div className="flex items-center gap-2 text-warning">
                 <TriangleAlert className="h-5 w-5 shrink-0" />
-                <span className="font-bold text-sm">Sản phẩm hiện đang hết hàng!</span>
+                <span className="font-bold text-sm">Sản phẩm hiện đang hết hàng</span>
               </div>
-              <p className="text-orange-200/90 text-xs leading-relaxed">
-                Mọi thông tin chi tiết vui lòng liên hệ qua Fanpage để kiểm tra giá và biết tình trạng hiện tại của sản phẩm.
+              <p className="text-foreground/85 text-xs leading-relaxed">
+                Nhắn Fanpage để kiểm tra giá và lịch có hàng lại.
               </p>
               <a
                 href="https://www.facebook.com/subgamezoneoffical"
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  trackFunnelEvent('support_clicked', {
+                    channel: 'facebook',
+                    location: 'out_of_stock',
+                  })
+                }
                 className="mt-1 flex items-center justify-center gap-2 bg-[#1877F2] hover:bg-[#166FE5] text-white py-2.5 px-4 rounded-lg font-semibold transition-colors w-full text-sm"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
@@ -1394,7 +1141,7 @@ const MemoizedCheckout = React.memo(
           {currentVariant.status === 'ORDER' && workingTime}
           {currentVariant.status === 'AVAILABLE' && instantDelivery}
           {currentVariant.status === 'STOPPED' ? (
-            <button disabled className="w-full bg-gray-600/50 text-gray-400 py-4 flex justify-center items-center rounded-xl font-bold cursor-not-allowed mt-2">
+            <button disabled className="w-full bg-secondary text-muted-foreground py-4 flex justify-center items-center rounded-xl font-bold cursor-not-allowed mt-2">
               Hết hàng
             </button>
           ) : user ? (
@@ -1416,56 +1163,6 @@ function Checkout({ className }: { className?: string }) {
   return <MemoizedCheckout className={className} />
 }
 
-function GridProductCard({ product }: { product: Product }) {
-  const discount = product.maxDiscount || 0
-  const salePrice = product.minPrice || 0
-  const originalPrice = discount > 0 ? Math.round(salePrice / (1 - discount / 100)) : salePrice
-
-  return (
-    <div className="group cursor-pointer flex flex-col h-full bg-[#16161e] border border-white/5 rounded-xl p-2 hover:bg-white/[0.04] transition-colors">
-      <div className="relative aspect-video rounded-xl overflow-hidden mb-3 bg-[#16161e] shrink-0">
-        <Media
-          resource={product.image}
-          className="w-full h-full"
-          imgClassName="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-        />
-        {discount > 0 && (
-          <div className="absolute top-2 left-2 bg-[#ff97b5] text-[#380018] font-bold px-1.5 py-0.5 rounded text-[10px]">
-            -{discount.toFixed(0)}%
-          </div>
-        )}
-        <div className="absolute bottom-2 right-2 translate-y-12 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all">
-          <Link
-            href={product.slug ? Routes.product(product.slug) : '#'}
-            className="bg-[#8b5cf6] text-white p-2 rounded-xl shadow-xl flex hover:bg-white hover:text-[#8b5cf6] transition-colors"
-          >
-            <ShoppingCart className="w-4 h-4 leading-none" />
-          </Link>
-        </div>
-      </div>
-      <Link href={product.slug ? Routes.product(product.slug) : '#'} className="mb-1">
-        <h3 className="font-bold text-white text-sm line-clamp-1 hover:text-[#8b5cf6] transition-colors">
-          {product.name}
-        </h3>
-      </Link>
-      
-      <div className="text-[10px] text-gray-500 mb-2 mt-0.5 flex items-center gap-1.5 font-medium">
-        <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-flame text-orange-500/80 fill-orange-500/20"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
-        Đã bán {formatSold(product.sold || 0)}
-      </div>
-
-      <div className="flex items-center gap-1.5 mt-auto pt-1">
-        {discount > 0 && (
-          <span className="text-gray-500 line-through text-[11px]">
-            {formatPrice(originalPrice)}
-          </span>
-        )}
-        <span className="text-[#8b5cf6] font-bold text-sm">{formatPrice(salePrice)}</span>
-      </div>
-    </div>
-  )
-}
-
 function ProductRelated({ className }: { className?: string }) {
   const product = useProductPageContext((state) => state.product)
   const relatedProducts = useMemo(() => {
@@ -1476,19 +1173,20 @@ function ProductRelated({ className }: { className?: string }) {
   }, [product])
 
   const [currentPage, setCurrentPage] = useState(0)
-
-  if (relatedProducts.length <= 0) return null
-
   const itemsPerPage = 4
   const totalPages = Math.ceil(relatedProducts.length / itemsPerPage)
 
   const handlePrev = React.useCallback(() => {
+    if (totalPages === 0) return
     setCurrentPage((prev) => (prev - 1 + totalPages) % totalPages)
   }, [totalPages])
 
   const handleNext = React.useCallback(() => {
+    if (totalPages === 0) return
     setCurrentPage((prev) => (prev + 1) % totalPages)
   }, [totalPages])
+
+  if (relatedProducts.length <= 0) return null
 
   const pages = []
   for (let i = 0; i < relatedProducts.length; i += itemsPerPage) {
@@ -1498,21 +1196,22 @@ function ProductRelated({ className }: { className?: string }) {
   return (
     <section className={cn('pt-4', className)}>
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-          <span className="w-1.5 h-6 bg-[#8b5cf6] rounded-full"></span>
+        <h2 className="text-xl font-bold tracking-tight text-foreground">
           Sản phẩm liên quan
         </h2>
         {totalPages > 1 && (
-          <div className="flex items-center gap-2 hidden md:flex">
+          <div className="items-center gap-2 hidden md:flex">
             <button
               onClick={handlePrev}
-              className="w-8 h-8 rounded-full bg-[#16161e] border border-white/10 hover:bg-[#8b5cf6] hover:border-[#8b5cf6] flex items-center justify-center text-white transition-colors"
+              aria-label="Trang trước"
+              className="w-8 h-8 rounded-full bg-card border border-border hover:bg-primary hover:border-primary flex items-center justify-center text-foreground hover:text-primary-foreground transition-colors"
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
             <button
               onClick={handleNext}
-              className="w-8 h-8 rounded-full bg-[#16161e] border border-white/10 hover:bg-[#8b5cf6] hover:border-[#8b5cf6] flex items-center justify-center text-white transition-colors"
+              aria-label="Trang sau"
+              className="w-8 h-8 rounded-full bg-card border border-border hover:bg-primary hover:border-primary flex items-center justify-center text-foreground hover:text-primary-foreground transition-colors"
             >
               <ChevronRight className="w-5 h-5" />
             </button>
@@ -1530,7 +1229,7 @@ function ProductRelated({ className }: { className?: string }) {
               <div key={pageIndex} className="w-full shrink-0">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
                   {pageProducts.map((relatedProduct) => (
-                    <GridProductCard key={relatedProduct.id} product={relatedProduct} />
+                    <ProductCard key={relatedProduct.id} product={relatedProduct} compact />
                   ))}
                 </div>
               </div>
@@ -1546,9 +1245,9 @@ function ProductRelated({ className }: { className?: string }) {
                 onClick={() => setCurrentPage(i)}
                 className={cn(
                   'h-1.5 rounded-full transition-all duration-300',
-                  currentPage === i ? 'w-6 bg-[#8b5cf6]' : 'w-1.5 bg-gray-600 hover:bg-gray-400',
+                  currentPage === i ? 'w-6 bg-primary' : 'w-1.5 bg-muted-foreground/40 hover:bg-muted-foreground',
                 )}
-                aria-label={`Go to slide ${i + 1}`}
+                aria-label={`Chuyển đến trang ${i + 1}`}
               />
             ))}
           </div>
@@ -1621,11 +1320,10 @@ const ProductDescription = React.memo(function ProductDescription() {
 
   return (
     <section
-      className="bg-[#16161e] border border-white/10 rounded-2xl p-6 md:p-8"
+      className="bg-card border border-border rounded-2xl p-6 md:p-8"
       id="product-details"
     >
-      <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-        <span className="w-1 h-6 bg-[#8b5cf6] rounded-full"></span>
+      <h2 className="text-xl font-bold text-foreground mb-6">
         Mô tả sản phẩm
       </h2>
       <div
@@ -1635,12 +1333,12 @@ const ProductDescription = React.memo(function ProductDescription() {
           !isExpanded && isLongContent ? 'max-h-[300px] overflow-hidden' : '',
         )}
       >
-        <div className="space-y-4 text-gray-300 leading-relaxed text-sm md:text-base">
+        <div className="space-y-4 text-foreground/90 leading-relaxed text-sm md:text-base">
           <RichText className="text-sm" data={description as any} enableGutter={false}></RichText>
         </div>
 
         {!isExpanded && isLongContent && (
-          <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-[#16161e] to-transparent pointer-events-none" />
+          <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-card to-transparent pointer-events-none" />
         )}
       </div>
 
@@ -1648,7 +1346,7 @@ const ProductDescription = React.memo(function ProductDescription() {
         <div className="mt-6 flex justify-center">
           <button
             onClick={() => setIsExpanded(!isExpanded)}
-            className="text-[#8b5cf6] hover:text-white transition-colors text-sm font-semibold py-2 px-6 rounded-full border border-[#8b5cf6]/30 hover:bg-[#8b5cf6]/10 flex items-center justify-center min-w-[140px]"
+            className="text-primary-text hover:text-foreground transition-colors text-sm font-semibold py-2 px-6 rounded-full border border-primary/40 hover:bg-primary/15 flex items-center justify-center min-w-[140px]"
           >
             {isExpanded ? 'Thu gọn' : 'Hiển thị thêm'}
           </button>
@@ -1656,26 +1354,6 @@ const ProductDescription = React.memo(function ProductDescription() {
       )}
     </section>
   )
-})
-
-// Product Variants Filter Component for Desktop
-const DesktopVariantsFilter = React.memo(function DesktopVariantsFilter() {
-  const variants = useProductPageContext((state) => state.product.variants) as ProductVariant[]
-
-  return (
-    <div className="max-md:hidden">
-      <FilterProductVariants variants={variants} />
-    </div>
-  )
-})
-
-// Mobile Variants Drawer Component
-const MobileVariantsDrawer = React.memo(function MobileVariantsDrawer() {
-  const variants = useProductPageContext((state) => state.product.variants) as ProductVariant[]
-
-  if (!variants || variants.length <= 1) return null
-
-  return <ProductVariantsDrawer className="md:hidden mb-2" productVariants={variants || []} />
 })
 
 // Product Form Component
@@ -1692,13 +1370,126 @@ const ProductForm = React.memo(
 
 
 
-const ProductRecentlyViewed = React.memo(function ProductRecentlyViewed() {
-  const productId = useProductPageContext((state) => state.product.id)
+const VariantPricingTable = React.memo(function VariantPricingTable() {
+  const product = useProductPageContext((state) => state.product)
+  const currentVariant = useProductPageContext((state) => state.currentVariant)
+  const setCurrentVariant = useProductPageContext((state) => state.setCurrentVariant)
 
-  // Record after reading so the current product is excluded from its own list
+  const variants = useMemo(
+    () =>
+      ((product.variants || []) as ProductVariant[]).filter(
+        (v) => v && typeof v === 'object' && v.status !== 'PRIVATE',
+      ),
+    [product.variants],
+  )
+
+  if (variants.length === 0) return null
+
+  return (
+    <section
+      id="variant-pricing"
+      aria-labelledby="variant-pricing-heading"
+      className="bg-card border border-border rounded-2xl p-6"
+    >
+      <h2 id="variant-pricing-heading" className="text-lg font-bold text-foreground mb-4">
+        Bảng giá các phiên bản ({variants.length})
+      </h2>
+      <div className="overflow-x-auto rounded-xl border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-surface-inset text-muted-foreground text-xs uppercase tracking-wide">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Phiên bản</th>
+              <th className="px-4 py-3 font-semibold">Giá bán</th>
+              <th className="px-4 py-3 font-semibold">Tình trạng</th>
+              <th className="px-4 py-3 font-semibold text-right">Chọn gói</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {variants.map((variant) => {
+              const isSelected = currentVariant?.id === variant.id
+              const discount = Math.round(
+                calculateDiscountPercentage(variant.originalPrice, variant.price),
+              )
+              const statusText =
+                variant.status === 'AVAILABLE'
+                  ? 'Có sẵn · Giao tự động 24/7'
+                  : variant.status === 'ORDER'
+                    ? 'Đặt trước · 09:30 - 23:00'
+                    : 'Hết hàng'
+
+              return (
+                <tr
+                  key={variant.id}
+                  className={cn(
+                    'transition-colors',
+                    isSelected ? 'bg-primary/15' : 'hover:bg-surface-hover/50',
+                  )}
+                >
+                  <td className="px-4 py-3 font-medium text-foreground">{variant.name}</td>
+                  <td className="px-4 py-3 tabular-nums whitespace-nowrap">
+                    <span className="font-bold text-primary-text">
+                      {formatPrice(variant.price, 'VND')}
+                    </span>
+                    {discount > 0 && (
+                      <span className="ml-2 text-xs text-muted-foreground line-through">
+                        {formatPrice(variant.originalPrice, 'VND')}
+                      </span>
+                    )}
+                    {discount > 0 && (
+                      <span className="product-discount-badge ml-2 rounded px-1.5 py-0.5 text-[11px] font-bold">
+                        -{discount}%
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted-foreground whitespace-nowrap">
+                    {statusText}
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentVariant(variant)
+                        document.getElementById('checkout')?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'nearest',
+                        })
+                      }}
+                      className={cn(
+                        'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                        isSelected
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-secondary text-foreground hover:bg-surface-hover',
+                      )}
+                    >
+                      {isSelected ? 'Đang chọn' : 'Chọn'}
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+})
+
+const ProductRecentlyViewed = React.memo(function ProductRecentlyViewed() {
+  const product = useProductPageContext((state) => state.product)
+  const productId = product.id
+
+  // Record recently viewed and track product_viewed funnel event once per product
   useEffect(() => {
     addRecentlyViewed(productId)
-  }, [productId])
+    trackFunnelEvent('product_viewed', {
+      product_id: product.id,
+      product_slug: product.slug,
+      product_name: product.name,
+      min_price: product.minPrice,
+      max_price: product.maxPrice,
+      max_discount: product.maxDiscount,
+    })
+  }, [productId, product.id, product.slug, product.name, product.minPrice, product.maxPrice, product.maxDiscount])
 
   return <RecentlyViewed excludeId={productId} limit={4} className="mt-8" />
 })
@@ -1726,6 +1517,7 @@ const MemoizedScreen = React.memo(function ScreenInner() {
           className="order-3 lg:col-start-1 lg:row-start-2 space-y-8 lg:order-none"
           data-purpose="content-left"
         >
+          <VariantPricingTable />
           <ProductDescription />
           <ProductRelated className="mt-8" />
           <ProductRecentlyViewed />
@@ -1740,13 +1532,6 @@ function Screen() {
 }
 
 const PageClient = ({ product }: { product: Product }) => {
-  /* Force the header to be dark mode while we have an image behind it */
-  const { setHeaderTheme } = useHeaderTheme()
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
-
   return (
     <ProductPageProvider product={product}>
       <Screen />

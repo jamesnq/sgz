@@ -7,6 +7,7 @@ export const config = createEnv({
    * Will throw if you access these variables on the client.
    */
   server: {
+    PARTNER_API_CONFIG: z.string().optional(),
     PAYLOAD_SECRET: z.string(),
     DATABASE_URI: z.string(),
     AUTO_PROCESS_USER_ID: z.number().positive(),
@@ -23,10 +24,7 @@ export const config = createEnv({
     PAYOS_WEBHOOK_URL: z.string().url(),
     PAYOS_CANCEL_URL: z.string().url(),
     PAYOS_RETURN_URL: z.string().url(),
-    DOITHE_PARTNER_ID: z.string(),
-    DOITHE_PARTNER_KEY: z.string(),
     NOVU_SECRET_KEY: z.string(),
-    CHATWOOT_HMAC_TOKEN: z.string(),
     DISCORD_ADMIN_WEBHOOK_URL: z.string().url(),
     DISCORD_STAFF_WEBHOOK_URL: z.string().url(),
     DISCORD_ACTIVITIES_WEBHOOK_URL: z.string().url(),
@@ -55,8 +53,6 @@ export const config = createEnv({
   client: {
     NEXT_PUBLIC_SERVER_URL: z.string(),
     NEXT_PUBLIC_SITE_NAME: z.string(),
-    NEXT_PUBLIC_CHATWOOT_WEBSITE_TOKEN: z.string(),
-    NEXT_PUBLIC_CHATWOOT_BASE_URL: z.string(),
     NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER: z.string(),
     NEXT_PUBLIC_EMAIL_CONTACT: z.string(),
     NEXT_PUBLIC_POSTHOG_KEY: z.string(),
@@ -71,6 +67,7 @@ export const config = createEnv({
    * 💡 You'll get type errors if not all variables from `server` & `client` are included here.
    */
   runtimeEnv: {
+    PARTNER_API_CONFIG: process.env.PARTNER_API_CONFIG,
     PAYLOAD_SECRET: process.env.PAYLOAD_SECRET,
     DATABASE_URI: process.env.DATABASE_URI,
     AUTO_PROCESS_USER_ID: Number(process.env.AUTO_PROCESS_USER_ID),
@@ -87,10 +84,7 @@ export const config = createEnv({
     PAYOS_WEBHOOK_URL: process.env.PAYOS_WEBHOOK_URL,
     PAYOS_CANCEL_URL: process.env.PAYOS_CANCEL_URL,
     PAYOS_RETURN_URL: process.env.PAYOS_RETURN_URL,
-    DOITHE_PARTNER_ID: process.env.DOITHE_PARTNER_ID,
-    DOITHE_PARTNER_KEY: process.env.DOITHE_PARTNER_KEY,
     NOVU_SECRET_KEY: process.env.NOVU_SECRET_KEY,
-    CHATWOOT_HMAC_TOKEN: process.env.CHATWOOT_HMAC_TOKEN,
     DISCORD_ADMIN_WEBHOOK_URL: process.env.DISCORD_ADMIN_WEBHOOK_URL,
     DISCORD_STAFF_WEBHOOK_URL: process.env.DISCORD_STAFF_WEBHOOK_URL,
     DISCORD_ACTIVITIES_WEBHOOK_URL: process.env.DISCORD_ACTIVITIES_WEBHOOK_URL,
@@ -107,8 +101,6 @@ export const config = createEnv({
     GOOGLE_PROVIDER_CLIENT_SECRET: process.env.GOOGLE_PROVIDER_CLIENT_SECRET,
     RYUU_AUTH_CODE: process.env.RYUU_AUTH_CODE,
 
-    NEXT_PUBLIC_CHATWOOT_WEBSITE_TOKEN: process.env.NEXT_PUBLIC_CHATWOOT_WEBSITE_TOKEN,
-    NEXT_PUBLIC_CHATWOOT_BASE_URL: process.env.NEXT_PUBLIC_CHATWOOT_BASE_URL,
     NEXT_PUBLIC_SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL,
     NEXT_PUBLIC_SITE_NAME: process.env.NEXT_PUBLIC_SITE_NAME,
     NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER: process.env.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER,

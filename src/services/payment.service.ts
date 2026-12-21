@@ -9,7 +9,7 @@ import type { CheckoutResponseDataType } from '@payos/node/lib/type'
 import { after } from 'next/server'
 import { getPayload } from 'payload'
 import { checkoutWithUser, type CheckoutInput } from './checkout.service'
-import { discordWebhook } from './novu.service'
+import { discordWebhook, sendRechargeSuccessUserNotification } from './novu.service'
 
 import { z } from 'zod'
 
@@ -98,7 +98,7 @@ export class PaymentService {
     const payload = await getPayload({ config: payloadConfig })
 
     for (let attempt = 1; attempt <= MAX_ORDER_CODE_ATTEMPTS; attempt++) {
-      const orderCode = getRandomInt(1000, Number.MAX_SAFE_INTEGER)
+      const orderCode = getRandomInt(1000, 8_000_000_000_000_000)
       let reservedRecharge: Recharge | undefined
 
       try {
@@ -194,6 +194,27 @@ export class PaymentService {
   async webhookHandle(data: any) {
     const paymentData = this.payos.verifyPaymentWebhookData(data)
     if (paymentData.orderCode < 999) return 't'
+
+    // Verify PayOS explicitly reports a successful payment (code === '00' & not marked success: false)
+    const isSuccessPayload =
+      (data?.success === undefined || data?.success === true) &&
+      (data?.code === undefined || String(data?.code) === '00') &&
+      String(paymentData.code) === '00'
+    if (!isSuccessPayload) {
+      console.warn('[PaymentService] Ignoring non-success PayOS webhook:', {
+        orderCode: paymentData.orderCode,
+        topCode: data?.code,
+        dataCode: paymentData.code,
+        success: data?.success,
+      })
+      return 'ignored'
+    }
+
+    const creditAmount = Number(paymentData.amount)
+    if (!Number.isFinite(creditAmount) || !Number.isInteger(creditAmount) || creditAmount <= 0) {
+      throw new Error('Invalid payment amount')
+    }
+
     const payload = await getPayload({ config: payloadConfig })
     const { docs } = await payload.find({
       collection: 'recharges',
@@ -206,6 +227,13 @@ export class PaymentService {
     })
     const recharge = docs[0]
     if (!recharge) {
+      // Discord bot shares this payOS channel but owns its own durable orders.
+      // Its signed payments are reconciled by the bot; never credit website users.
+      if (
+        paymentData.orderCode >= 8_000_000_000_000_000 &&
+        paymentData.orderCode < 8_001_000_000_000_000 &&
+        paymentData.description.toUpperCase().includes('SGZBOT')
+      ) return 'ok'
       throw new Error('Recharge not found')
     }
 
@@ -218,8 +246,8 @@ export class PaymentService {
 
       if (!lockedRecharge) throw new Error('Recharge not found')
 
-      if (lockedRecharge.status === 'SUCCESS') {
-        return { alreadySuccess: true as const }
+      if (lockedRecharge.status !== 'PENDING') {
+        return { alreadyProcessed: true as const }
       }
 
       const pendingCheckout = getPendingCheckout(lockedRecharge.data)
@@ -240,23 +268,23 @@ export class PaymentService {
 
       const [user] = await tx
         .update(users)
-        .set({ balance: sql`${users.balance} + ${paymentData.amount}` })
+        .set({ balance: sql`COALESCE(${users.balance}, 0) + ${creditAmount}` })
         .where(eq(users.id, recharge.user as number))
         .returning({ balance: users.balance, email: users.email })
 
       if (!user || user.balance === null) throw new Error('User not found')
 
       await tx.insert(transactions).values({
-        amount: paymentData.amount,
+        amount: creditAmount,
         user: recharge.user as number,
         description: `Nạp tiền qua ngân hàng mã nạp #${recharge.orderCode}`,
         balance: user.balance,
       })
 
-      return { alreadySuccess: false as const, user, pendingCheckout }
+      return { alreadyProcessed: false as const, user, pendingCheckout }
     })
 
-    if (transactionResult.alreadySuccess) {
+    if (transactionResult.alreadyProcessed) {
       return 'ok'
     }
 
@@ -271,6 +299,12 @@ export class PaymentService {
         pendingCheckout,
       })
     }
+
+    await sendRechargeSuccessUserNotification(
+      recharge.orderCode,
+      String(recharge.user),
+      formatPrice(paymentData.amount),
+    )
 
     after(async () => {
       try {

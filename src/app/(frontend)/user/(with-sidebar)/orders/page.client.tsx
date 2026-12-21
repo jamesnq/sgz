@@ -6,7 +6,6 @@ import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
 import { CustomPagination } from '@/components/ui/custom-pagination'
 import { Input } from '@/components/ui/input'
 import { Order, Product, ProductVariant } from '@/payload-types'
-import { useHeaderTheme } from '@/providers/HeaderTheme'
 import { formatOrderDate } from '@/utilities/formatOrderDate'
 import { formatPrice } from '@/utilities/formatPrice'
 import { getOrderStatus, orderStatus } from '@/utilities/getOrderStatus'
@@ -226,13 +225,6 @@ function Orders({ data }: { data: PaginatedDocs<Order> }) {
 }
 
 const PageClient = ({ data }: { data: PaginatedDocs<Order> }) => {
-  /* Force the header to be dark mode while we have an image behind it */
-  const { setHeaderTheme } = useHeaderTheme()
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
-
   return <Orders data={data} />
 }
 

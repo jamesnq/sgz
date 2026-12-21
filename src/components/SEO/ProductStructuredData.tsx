@@ -1,5 +1,10 @@
-import { Product } from '@/payload-types'
-import { config } from '@/config'
+import type { Product, ProductVariant } from '@/payload-types'
+import { getServerSideURL } from '@/utilities/getURL'
+import {
+  CANONICAL_BRAND_NAME,
+  normalizeBaseUrl,
+  toAbsoluteUrl,
+} from '@/utilities/siteEntity'
 import React from 'react'
 import { textOnly } from '../RichText/textOnly'
 
@@ -23,86 +28,150 @@ export const ProductStructuredData: React.FC<ProductStructuredDataProps> = ({
 }) => {
   if (!product) return null
 
-  const serverUrl = process.env.NEXT_PUBLIC_SERVER_URL || 'https://subgamezone.com'
-  const siteName = config.NEXT_PUBLIC_SITE_NAME
+  const serverUrl = normalizeBaseUrl(getServerSideURL())
+  const orgId = `${serverUrl}/#organization`
+  const productUrl = `${serverUrl}/products/${product.slug}`
+  const priceValidUntil = new Date(new Date().setFullYear(new Date().getFullYear() + 1))
+    .toISOString()
+    .split('T')[0]
 
-  // Get the first variant price or use minPrice as fallback
-  const price = product.minPrice || 0
-  let imageUrl =
+  const rawImageUrl =
     product.image && typeof product.image === 'object' && 'url' in product.image && product.image.url
       ? product.image.url
       : ''
+  const imageUrl = toAbsoluteUrl(rawImageUrl, serverUrl)
 
-  if (imageUrl && !imageUrl.startsWith('http')) {
-    imageUrl = `${serverUrl}${imageUrl.startsWith('/') ? '' : '/'}${imageUrl}`
+  const digitalShippingDetails = {
+    '@type': 'OfferShippingDetails',
+    shippingRate: {
+      '@type': 'MonetaryAmount',
+      value: 0,
+      currency,
+    },
+    shippingDestination: {
+      '@type': 'DefinedRegion',
+      addressCountry: 'VN',
+    },
+    deliveryTime: {
+      '@type': 'ShippingDeliveryTime',
+      handlingTime: {
+        '@type': 'QuantitativeValue',
+        minValue: 0,
+        maxValue: 0,
+        unitCode: 'DAY',
+      },
+      transitTime: {
+        '@type': 'QuantitativeValue',
+        minValue: 0,
+        maxValue: 0,
+        unitCode: 'DAY',
+      },
+    },
   }
 
-  const validVariants = product.variants?.filter((v: any) => v.status === 'AVAILABLE' || v.status === 'ORDER') || []
-  const hasInStockVariants = validVariants.length > 0
-  
-  let offersStr = {}
-  if (product.variants && product.variants.length > 0) {
-    const prices = product.variants.filter((v: any) => v.status !== 'PRIVATE').map((v: any) => v.price).filter((p: any) => typeof p === 'number')
-    const minCalculated = prices.length > 0 ? Math.min(...prices) : product.minPrice || 0
-    const maxCalculated = prices.length > 0 ? Math.max(...prices) : product.maxPrice || 0
-    
-    offersStr = {
+  const returnPolicy = {
+    '@type': 'MerchantReturnPolicy',
+    applicableCountry: 'VN',
+    returnPolicyCategory: 'https://schema.org/MerchantReturnNotPermitted',
+    merchantReturnLink: `${serverUrl}/info/warranty`,
+  }
+
+  const seller = {
+    '@type': ['Organization', 'OnlineStore'],
+    '@id': orgId,
+    name: CANONICAL_BRAND_NAME,
+    url: serverUrl,
+  }
+
+  const publicVariants = (product.variants || []).filter(
+    (v): v is ProductVariant => typeof v === 'object' && v !== null && v.status !== 'PRIVATE',
+  )
+
+  const mapVariantAvailability = (status: string) => {
+    if (product.status !== 'PUBLIC') return 'https://schema.org/OutOfStock'
+    if (status === 'AVAILABLE') return 'https://schema.org/InStock'
+    if (status === 'ORDER') return 'https://schema.org/PreOrder'
+    return 'https://schema.org/OutOfStock'
+  }
+
+  let offers: Record<string, unknown>
+
+  if (publicVariants.length > 0) {
+    const prices = publicVariants
+      .map((v) => v.price)
+      .filter((p): p is number => typeof p === 'number' && Number.isFinite(p))
+    const lowPrice = prices.length > 0 ? Math.min(...prices) : product.minPrice || 0
+    const highPrice = prices.length > 0 ? Math.max(...prices) : product.maxPrice || 0
+    const hasInStock = publicVariants.some(
+      (v) => v.status === 'AVAILABLE' || v.status === 'ORDER',
+    )
+
+    offers = {
       '@type': 'AggregateOffer',
-      url: `${serverUrl}/products/${product.slug}`,
+      url: productUrl,
       priceCurrency: currency,
-      lowPrice: minCalculated,
-      highPrice: maxCalculated,
-      offerCount: product.variants.length,
-      availability: (product.status === 'PUBLIC' && hasInStockVariants)
+      lowPrice,
+      highPrice,
+      offerCount: publicVariants.length,
+      availability:
+        product.status === 'PUBLIC' && hasInStock
           ? 'https://schema.org/InStock'
           : 'https://schema.org/OutOfStock',
-      seller: {
-        '@type': 'Organization',
-        name: siteName,
-      },
+      seller,
+      offers: publicVariants.map((variant) => ({
+        '@type': 'Offer',
+        name: variant.name,
+        sku: `${product.id}-${variant.id}`,
+        url: `${productUrl}?variant=${encodeURIComponent(String(variant.id))}`,
+        priceCurrency: currency,
+        price: variant.price,
+        priceValidUntil,
+        itemCondition: 'https://schema.org/NewCondition',
+        availability: mapVariantAvailability(variant.status),
+        seller,
+        shippingDetails: digitalShippingDetails,
+        hasMerchantReturnPolicy: returnPolicy,
+      })),
     }
   } else {
-    offersStr = {
+    offers = {
       '@type': 'Offer',
-      url: `${serverUrl}/products/${product.slug}`,
+      url: productUrl,
       priceCurrency: currency,
-      price: price,
-      priceValidUntil: new Date(new Date().setFullYear(new Date().getFullYear() + 1))
-        .toISOString()
-        .split('T')[0],
+      price: product.minPrice || 0,
+      priceValidUntil,
       availability:
         product.status === 'PUBLIC'
           ? 'https://schema.org/InStock'
           : 'https://schema.org/OutOfStock',
-      condition: 'https://schema.org/NewCondition',
-      seller: {
-        '@type': 'Organization',
-        name: siteName,
-      },
+      itemCondition: 'https://schema.org/NewCondition',
+      seller,
+      shippingDetails: digitalShippingDetails,
+      hasMerchantReturnPolicy: returnPolicy,
     }
   }
 
   const description = safeTextOnly(product.description)
 
   const structuredData = {
-    '@context': 'https://schema.org/',
+    '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
-    description: description || `${product.name} - Mua giá rẻ, uy tín tại ${siteName}`,
-    image: imageUrl || undefined,
+    description:
+      description ||
+      `${product.name} - Mua tại ${CANONICAL_BRAND_NAME}, thanh toán VietQR không cần thẻ Visa.`,
+    image: imageUrl ? [imageUrl] : undefined,
     sku: String(product.id),
-    mpn: String(product.id),
-    brand: {
-      '@type': 'Brand',
-      name: siteName,
-    },
-    offers: offersStr,
-    // aggregateRating removed
+    url: productUrl,
+    offers,
   }
+
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }}
+      dangerouslySetInnerHTML={{
+        __html: JSON.stringify(structuredData).replace(/</g, '\\u003c'),
+      }}
     />
   )
 }

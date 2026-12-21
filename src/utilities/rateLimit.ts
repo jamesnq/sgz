@@ -61,7 +61,10 @@ export function checkRateLimit(
 export const RATE_LIMITS = {
   checkout: { action: 'checkout', limit: 10, windowMs: 60_000 } as RateLimitConfig,
   rechargePayos: { action: 'rechargePayos', limit: 5, windowMs: 60_000 } as RateLimitConfig,
-  rechargeDoiThe: { action: 'rechargeDoiThe', limit: 10, windowMs: 60_000 } as RateLimitConfig,
   validateVoucher: { action: 'validateVoucher', limit: 20, windowMs: 60_000 } as RateLimitConfig,
   adminBalance: { action: 'adminBalance', limit: 30, windowMs: 60_000 } as RateLimitConfig,
+  updateOrder: { action: 'updateOrder', limit: 15, windowMs: 60_000 } as RateLimitConfig,
+  emailOtpRequestIp: { action: 'emailOtpRequestIp', limit: 8, windowMs: 5 * 60_000 } as RateLimitConfig,
+  emailOtpRequestEmail: { action: 'emailOtpRequestEmail', limit: 3, windowMs: 5 * 60_000 } as RateLimitConfig,
+  emailOtpVerify: { action: 'emailOtpVerify', limit: 10, windowMs: 5 * 60_000 } as RateLimitConfig,
 } as const

@@ -55,10 +55,10 @@ export const PriceRangeFilter = (
   }
 
   return (
-    <div className={cn('rounded-[24px] bg-sgz-surface border border-sgz-border p-6 shadow-xl', props.className)}>
+    <div className={cn('rounded-2xl bg-card border border-border p-6 shadow-xl', props.className)}>
       {props.title && (
           <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-white">{props.title}</h2>
+            <h2 className="text-lg font-bold text-foreground">{props.title}</h2>
           </div>
         )}
 
@@ -73,12 +73,12 @@ export const PriceRangeFilter = (
           />
         </div>
 
-        <div className="flex items-center justify-between mt-4">
-          <div className="text-sm font-medium text-sgz-textMuted">
+        <div className="flex items-center justify-between mt-4 tabular-nums">
+          <div className="text-sm font-medium text-muted-foreground">
             {formatPrice(localRange[0])}
           </div>
-          <div className="text-sgz-border">-</div>
-          <div className="text-sm font-medium text-white">
+          <div className="text-border">-</div>
+          <div className="text-sm font-medium text-foreground">
             {formatPrice(localRange[1])}
           </div>
         </div>

@@ -27,13 +27,13 @@ function invalidateProductCaches(slug?: string) {
     if (slug) {
       revalidatePath(Routes.product(slug))
       revalidateTag(`products-${slug}`, 'max')
-      revalidateTag('product-detail', 'max')
     }
     revalidateProductsPage()
     revalidatePath('/')
     revalidateTag('products-list', 'max')
     revalidateTag('homepage-sections', 'max')
     revalidateTag('products-sitemap', 'max')
+    revalidateTag('llms-catalog', 'max')
   } catch (e) {
     console.error(`Failed to invalidate product caches:`, e)
   }
@@ -75,6 +75,21 @@ export const revalidateProductPath = async (payload: Payload, productId: number)
     id: productId,
     overrideAccess: true,
     depth: 1,
+    select: {
+      id: true,
+      slug: true,
+      name: true,
+      description: true,
+      image: true,
+      categories: true,
+      sold: true,
+      minPrice: true,
+      maxPrice: true,
+      maxDiscount: true,
+      status: true,
+      meta: true,
+      createdAt: true,
+    },
   })
 
   if (!product || !product.slug) {

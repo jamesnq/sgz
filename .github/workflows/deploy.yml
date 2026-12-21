@@ -1,0 +1,324 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ['CI']
+    types: [completed]
+    branches: [master, dev]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment to deploy'
+        required: true
+        type: choice
+        options:
+          - dev
+          - production
+
+permissions:
+  contents: read
+
+# Single global lock across BOTH dev and master so two deploys/builds
+# never run concurrently on the Dokploy node (~4.2 GiB free RAM).
+# cancel-in-progress: false queues the second deploy safely instead of aborting mid-flight.
+concurrency:
+  group: dokploy-deploy-global
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve Target & Strategy
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success') ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      env_name: ${{ steps.meta.outputs.env_name }}
+      branch: ${{ steps.meta.outputs.branch }}
+      commit_sha: ${{ steps.meta.outputs.commit_sha }}
+      short_sha: ${{ steps.meta.outputs.short_sha }}
+      image_name: ${{ steps.meta.outputs.image_name }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      target_url: ${{ steps.meta.outputs.target_url }}
+      deploy_strategy: ${{ steps.meta.outputs.deploy_strategy }}
+    steps:
+      - name: Compute deploy metadata
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ENV: ${{ inputs.environment }}
+          WR_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WR_SHA: ${{ github.event.workflow_run.head_sha }}
+          FALLBACK_BRANCH: ${{ github.ref_name }}
+          FALLBACK_SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          VAR_STRATEGY: ${{ vars.DEPLOY_STRATEGY }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            ENV_NAME="$INPUT_ENV"
+            COMMIT_SHA="$FALLBACK_SHA"
+            if [ "$ENV_NAME" = "production" ]; then
+              BRANCH="master"
+            else
+              BRANCH="dev"
+            fi
+          else
+            BRANCH="$WR_BRANCH"
+            COMMIT_SHA="$WR_SHA"
+            if [ "$BRANCH" = "master" ]; then
+              ENV_NAME="production"
+            elif [ "$BRANCH" = "dev" ]; then
+              ENV_NAME="dev"
+            else
+              echo "::error::Unsupported branch for deploy: $BRANCH"
+              exit 1
+            fi
+          fi
+
+          if [ "$ENV_NAME" = "production" ]; then
+            IMAGE_TAG="prod"
+            TARGET_URL="https://subgamezone.com"
+          else
+            IMAGE_TAG="dev"
+            TARGET_URL="https://dev.subgamezone.com"
+          fi
+
+          STRATEGY="${VAR_STRATEGY:-ghcr}"
+          if [ "$STRATEGY" != "ghcr" ] && [ "$STRATEGY" != "webhook" ]; then
+            echo "::error::DEPLOY_STRATEGY must be 'ghcr' or 'webhook', got: $STRATEGY"
+            exit 1
+          fi
+
+          IMAGE_NAME="ghcr.io/${REPO,,}"
+          SHORT_SHA="${COMMIT_SHA:0:7}"
+
+          {
+            echo "env_name=$ENV_NAME"
+            echo "branch=$BRANCH"
+            echo "commit_sha=$COMMIT_SHA"
+            echo "short_sha=$SHORT_SHA"
+            echo "image_name=$IMAGE_NAME"
+            echo "image_tag=$IMAGE_TAG"
+            echo "target_url=$TARGET_URL"
+            echo "deploy_strategy=$STRATEGY"
+          } >> "$GITHUB_OUTPUT"
+
+  build-and-push:
+    name: Build & Push Image (GHCR)
+    needs: resolve
+    if: needs.resolve.outputs.deploy_strategy == 'ghcr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ needs.resolve.outputs.env_name }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout verified commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.commit_sha }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ${{ needs.resolve.outputs.image_name }}:${{ needs.resolve.outputs.image_tag }}
+            ${{ needs.resolve.outputs.image_name }}:${{ needs.resolve.outputs.image_tag }}-${{ needs.resolve.outputs.short_sha }}
+          cache-from: type=gha,scope=${{ needs.resolve.outputs.image_tag }}
+          cache-to: type=gha,mode=max,scope=${{ needs.resolve.outputs.image_tag }}
+          build-args: |
+            SKIP_ENV_VALIDATION=1
+            NODE_MAX_OLD_SPACE_SIZE=4096
+            NEXT_PUBLIC_SERVER_URL=${{ vars.NEXT_PUBLIC_SERVER_URL || needs.resolve.outputs.target_url }}
+            NEXT_PUBLIC_SITE_NAME=${{ vars.NEXT_PUBLIC_SITE_NAME }}
+            NEXT_PUBLIC_CHATWOOT_WEBSITE_TOKEN=${{ vars.NEXT_PUBLIC_CHATWOOT_WEBSITE_TOKEN }}
+            NEXT_PUBLIC_CHATWOOT_BASE_URL=${{ vars.NEXT_PUBLIC_CHATWOOT_BASE_URL }}
+            NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER=${{ vars.NEXT_PUBLIC_NOVU_APPLICATION_IDENTIFIER }}
+            NEXT_PUBLIC_EMAIL_CONTACT=${{ vars.NEXT_PUBLIC_EMAIL_CONTACT }}
+            NEXT_PUBLIC_POSTHOG_KEY=${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}
+            NEXT_PUBLIC_POSTHOG_HOST=${{ vars.NEXT_PUBLIC_POSTHOG_HOST }}
+            NEXT_PUBLIC_MEILI_HOST=${{ vars.NEXT_PUBLIC_MEILI_HOST }}
+            NEXT_PUBLIC_MEILI_SEARCH_KEY=${{ vars.NEXT_PUBLIC_MEILI_SEARCH_KEY }}
+
+  deploy:
+    name: Trigger Dokploy Deploy
+    needs: [resolve, build-and-push]
+    if: >-
+      always() &&
+      needs.resolve.result == 'success' &&
+      (needs.build-and-push.result == 'success' || needs.build-and-push.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ needs.resolve.outputs.env_name }}
+    steps:
+      - name: Call Dokploy Deploy Webhook
+        env:
+          DOKPLOY_DEPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_DEPLOY_WEBHOOK_URL }}
+          ENV_NAME: ${{ needs.resolve.outputs.env_name }}
+          DEPLOY_STRATEGY: ${{ needs.resolve.outputs.deploy_strategy }}
+          IMAGE_REF: ${{ needs.resolve.outputs.image_name }}:${{ needs.resolve.outputs.image_tag }}-${{ needs.resolve.outputs.short_sha }}
+        run: |
+          if [ -z "$DOKPLOY_DEPLOY_WEBHOOK_URL" ]; then
+            echo "::error::Missing secret DOKPLOY_DEPLOY_WEBHOOK_URL in environment '$ENV_NAME'."
+            exit 1
+          fi
+          echo "Triggering Dokploy deploy for $ENV_NAME (strategy=$DEPLOY_STRATEGY, image=$IMAGE_REF)..."
+          curl --fail-with-body --silent --show-error --retry 2 --retry-delay 5 --max-time 60 \
+            -X POST \
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "$DOKPLOY_DEPLOY_WEBHOOK_URL"
+          echo ""
+          echo "Dokploy deploy webhook accepted."
+
+  smoke-test:
+    name: Post-Deploy Health Check
+    needs: [resolve, deploy]
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: ${{ needs.resolve.outputs.env_name }}
+    outputs:
+      smoke_result: ${{ steps.health.outputs.result }}
+    steps:
+      - name: Check /api/health endpoint
+        id: health
+        env:
+          ENV_NAME: ${{ needs.resolve.outputs.env_name }}
+          DEPLOY_STRATEGY: ${{ needs.resolve.outputs.deploy_strategy }}
+          BASE_URL: ${{ vars.SMOKE_TEST_URL || needs.resolve.outputs.target_url }}
+          ENABLE_DEV_SMOKE_TEST: ${{ vars.ENABLE_DEV_SMOKE_TEST }}
+        run: |
+          if [ "$ENV_NAME" = "dev" ] && [ "$ENABLE_DEV_SMOKE_TEST" != "true" ]; then
+            echo "result=skipped (LAN/Tailscale-only)" >> "$GITHUB_OUTPUT"
+            echo "Skipping public smoke test for dev (LAN/Tailscale-only). Rely on Docker HEALTHCHECK in Dokploy." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          HEALTH_URL="${BASE_URL%/}/api/health"
+          if [ "$DEPLOY_STRATEGY" = "webhook" ]; then
+            INITIAL_WAIT=60
+            MAX_ATTEMPTS=60
+            SLEEP_SECONDS=10
+          else
+            INITIAL_WAIT=15
+            MAX_ATTEMPTS=24
+            SLEEP_SECONDS=5
+          fi
+
+          echo "Waiting ${INITIAL_WAIT}s before polling $HEALTH_URL..."
+          sleep "$INITIAL_WAIT"
+
+          for i in $(seq 1 "$MAX_ATTEMPTS"); do
+            BODY=$(curl --silent --show-error --max-time 10 "$HEALTH_URL" || true)
+            if [ -n "$BODY" ] && echo "$BODY" | jq -e '.status == "ok" and .checks.database == "ok"' >/dev/null 2>&1; then
+              echo "Attempt $i/$MAX_ATTEMPTS OK: $BODY"
+              echo "result=passed" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Attempt $i/$MAX_ATTEMPTS not ready: ${BODY:-<empty>}"
+            sleep "$SLEEP_SECONDS"
+          done
+
+          echo "result=failed" >> "$GITHUB_OUTPUT"
+          echo "::error::Health check failed for $HEALTH_URL after $MAX_ATTEMPTS attempts."
+          exit 1
+
+  notify:
+    name: Discord Notification
+    needs: [resolve, build-and-push, deploy, smoke-test]
+    if: >-
+      always() &&
+      (needs.resolve.result == 'success' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion != 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send Discord embed
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_DEPLOY_WEBHOOK_URL }}
+          EVENT_NAME: ${{ github.event_name }}
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ENV_NAME: ${{ needs.resolve.outputs.env_name || github.event.workflow_run.head_branch || github.ref_name }}
+          BRANCH: ${{ needs.resolve.outputs.branch || github.event.workflow_run.head_branch || github.ref_name }}
+          SHORT_SHA: ${{ needs.resolve.outputs.short_sha || github.event.workflow_run.head_sha || github.sha }}
+          STRATEGY: ${{ needs.resolve.outputs.deploy_strategy || 'n/a' }}
+          BUILD_RES: ${{ needs.build-and-push.result }}
+          DEPLOY_RES: ${{ needs.deploy.result }}
+          SMOKE_RES: ${{ needs.smoke-test.outputs.smoke_result || needs.smoke-test.result }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "DISCORD_DEPLOY_WEBHOOK_URL not configured; skipping notification."
+            exit 0
+          fi
+
+          SHA7="${SHORT_SHA:0:7}"
+          if [ "$EVENT_NAME" = "workflow_run" ] && [ "$CI_CONCLUSION" != "success" ]; then
+            TITLE="CI Failed — Deploy Blocked ($BRANCH)"
+            COLOR=15158332
+            STATUS_TEXT="CI $CI_CONCLUSION"
+          elif [ "$DEPLOY_RES" = "success" ] && { [ "$SMOKE_RES" = "passed" ] || [[ "$SMOKE_RES" == skipped* ]]; }; then
+            TITLE="Deploy Succeeded ($ENV_NAME)"
+            COLOR=3066993
+            STATUS_TEXT="success"
+          else
+            TITLE="Deploy Failed ($ENV_NAME)"
+            COLOR=15158332
+            STATUS_TEXT="build=$BUILD_RES, deploy=$DEPLOY_RES, smoke=$SMOKE_RES"
+          fi
+
+          PAYLOAD=$(jq -n \
+            --arg title "$TITLE" \
+            --argjson color "$COLOR" \
+            --arg env "$ENV_NAME" \
+            --arg branch "$BRANCH" \
+            --arg sha "$SHA7" \
+            --arg strategy "$STRATEGY" \
+            --arg status "$STATUS_TEXT" \
+            --arg smoke "$SMOKE_RES" \
+            --arg actor "$ACTOR" \
+            --arg url "$RUN_URL" \
+            --arg repo "$REPO" \
+            '{
+              embeds: [{
+                title: $title,
+                url: $url,
+                color: $color,
+                fields: [
+                  { name: "Environment", value: $env, inline: true },
+                  { name: "Branch / Commit", value: ($branch + " @ `" + $sha + "`"), inline: true },
+                  { name: "Strategy", value: $strategy, inline: true },
+                  { name: "Status", value: $status, inline: true },
+                  { name: "Smoke Test", value: ($smoke | if . == "" then "n/a" else . end), inline: true },
+                  { name: "Actor", value: $actor, inline: true }
+                ],
+                footer: { text: $repo }
+              }]
+            }')
+
+          curl --fail-with-body --silent --show-error --max-time 15 \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD" \
+            "$DISCORD_WEBHOOK"

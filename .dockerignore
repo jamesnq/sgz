@@ -1,0 +1,42 @@
+# Dependencies and build artifacts
+node_modules
+.next
+out
+build
+coverage
+tsconfig.tsbuildinfo
+
+# Secrets and local env files (never bake into images)
+.env
+.env.*
+!.env.example
+
+# VCS, CI, IDE, agent metadata
+.git
+.gitignore
+.github
+.claude
+.vscode
+.agent
+.DS_Store
+
+# Tests, docs, local scratch outputs
+e2e
+playwright-report
+test-results
+docs
+outputs
+*.log
+*.xlsx
+
+# Generated runtime files / local media uploads
+public/media
+public/robots.txt
+public/sitemap*.xml
+
+# Non-runtime config files
+README.md
+AGENTS.md
+docker-compose.yml
+nixpacks.toml
+vercel.json

@@ -5,7 +5,6 @@ import { RefinementList } from '@/components/search/refinement-list'
 import { SearchBox } from '@/components/search/searchbox'
 import { SortBy } from '@/components/search/sort-by'
 import { Product } from '@/payload-types'
-import { useHeaderTheme } from '@/providers/HeaderTheme'
 import { instantSearchClient } from '@/utilities/meiliSearchClient'
 import { productIndex } from '@/utilities/searchIndexes'
 import { Filter, ChevronDown } from 'lucide-react'
@@ -24,7 +23,7 @@ import { Button } from '@/components/ui/button'
 
 // ─── Product Hits with Infinite Scroll ───
 
-const ProductHits = () => {
+const ProductHits = ({ initialProducts }: { initialProducts: Product[] }) => {
   const { items, showMore, isLastPage, results } = useInfiniteHits()
   const [loadingMore, setLoadingMore] = useState(false)
 
@@ -34,6 +33,9 @@ const ProductHits = () => {
     triggerOnce: false,
   })
 
+  const hasLiveResults = Boolean(results && !results.__isArtificial)
+  const displayItems = hasLiveResults ? (items as unknown as Product[]) : initialProducts
+
   useEffect(() => {
     if (results && results.nbHits > 0) {
       setLoadingMore(false)
@@ -41,23 +43,29 @@ const ProductHits = () => {
   }, [results])
 
   useEffect(() => {
-    if (inView && !isLastPage && !loadingMore) {
+    if (hasLiveResults && inView && !isLastPage && !loadingMore) {
       setLoadingMore(true)
       showMore()
     }
-  }, [inView, showMore, isLastPage, loadingMore])
+  }, [hasLiveResults, inView, showMore, isLastPage, loadingMore])
 
   return (
     <div className="mb-8">
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
-        {items.map((item, index) => (
-          <div key={item.objectID || index} className="w-full">
-            <ProductCard product={item as unknown as Product} />
-          </div>
-        ))}
-      </div>
+      {displayItems.length === 0 && hasLiveResults ? (
+        <div className="rounded-xl border border-border bg-card/60 p-10 text-center text-muted-foreground">
+          Không tìm thấy sản phẩm phù hợp với từ khóa hoặc bộ lọc hiện tại.
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+          {displayItems.map((item, index) => (
+            <div key={(item as any).objectID || item.id || index} className="w-full">
+              <ProductCard product={item} />
+            </div>
+          ))}
+        </div>
+      )}
 
-      {!isLastPage && (
+      {hasLiveResults && !isLastPage && (
         <div ref={loadMoreRef} className="flex justify-center py-8">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#ba9eff] border-t-transparent"></div>
         </div>
@@ -117,13 +125,7 @@ function MobileCategoryFilter() {
 
 // ─── Main Page ───
 
-const PageClient = () => {
-  const { setHeaderTheme } = useHeaderTheme()
-
-  useEffect(() => {
-    setHeaderTheme('dark')
-  }, [setHeaderTheme])
-
+const PageClient = ({ initialProducts = [] }: { initialProducts?: Product[] }) => {
   return (
     <InstantSearch
       indexName={productIndex}
@@ -159,7 +161,7 @@ const PageClient = () => {
         },
       }}
     >
-      <Configure analytics={false} hitsPerPage={12} filters="status = 'PUBLIC'" />
+      <Configure analytics={false} hitsPerPage={24} filters="status = 'PUBLIC'" />
 
       <div className="mb-16">
         <div className="w-full px-6 lg:px-12 max-w-[1440px] mx-auto py-12">
@@ -197,7 +199,7 @@ const PageClient = () => {
             <Sidebar />
             <div className="flex-1 flex flex-col gap-2">
               <MobileCategoryFilter />
-              <ProductHits />
+              <ProductHits initialProducts={initialProducts} />
             </div>
           </div>
         </div>

@@ -6,8 +6,8 @@ export const AiConfiguration: GlobalConfig = {
   slug: 'ai-configuration',
   label: 'AI Configuration',
   access: {
-    read: hasRole(['admin', 'staff']),
-    update: hasRole(['admin', 'staff']),
+    read: hasRole(['admin']),
+    update: hasRole(['admin']),
   },
   admin: {
     group: managerGroup,

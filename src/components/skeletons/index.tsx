@@ -124,3 +124,17 @@ export function TransactionTableHeaderSkeleton() {
 export function PageSkeleton({ children }: { children: React.ReactNode }) {
   return <Card className="max-md:border-0">{children}</Card>
 }
+
+export function ProductCardSkeleton() {
+  return (
+    <div className="flex flex-col h-full">
+      <Skeleton className="aspect-video w-full rounded-xl mb-3" />
+      <Skeleton className="h-4 w-4/5 mb-2" />
+      <Skeleton className="h-3 w-24 mb-2.5" />
+      <div className="flex items-center gap-2 mt-auto pt-0.5">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-3 w-16" />
+      </div>
+    </div>
+  )
+}

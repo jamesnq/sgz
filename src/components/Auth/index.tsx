@@ -17,7 +17,10 @@ export const AuthComponent = () => {
     if (isSuccess) {
       const searchParams = new URLSearchParams(window.location.search)
       const defaultRedirect = window.location.pathname.startsWith('/admin') ? '/admin' : '/'
-      const redirectURL = searchParams.get('redirect') || defaultRedirect
+      const rawRedirect = searchParams.get('redirect') || ''
+      const isSafeInternalRedirect =
+        rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') && !rawRedirect.startsWith('/\\')
+      const redirectURL = isSafeInternalRedirect ? rawRedirect : defaultRedirect
       router.push(redirectURL)
     }
   }

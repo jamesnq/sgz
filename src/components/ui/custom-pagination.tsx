@@ -8,7 +8,7 @@ import {
   PaginationLink,
 } from '@/components/ui/pagination'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn } from '@/utilities/ui'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 

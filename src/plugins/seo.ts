@@ -11,11 +11,8 @@ import { textOnly } from '@/components/RichText/textOnly'
 const generateTitle: GenerateTitle = ({ doc, collectionSlug }) => {
   const baseTitle = doc?.name || doc?.title
   if (baseTitle) {
-    let suffix = ''
-    if (collectionSlug === 'products') {
-      suffix = ' - Tài khoản Offline / Key Steam'
-    }
-    return `${baseTitle}${suffix} | ${config.NEXT_PUBLIC_SITE_NAME}`
+    const suffix = collectionSlug === 'products' ? ' - Tài khoản Offline / Key Steam' : ''
+    return `${baseTitle}${suffix}`
   }
   return config.NEXT_PUBLIC_SITE_NAME
 }

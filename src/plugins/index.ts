@@ -1,7 +1,5 @@
 import { Accounts } from '@/collections/Accounts'
 import { config } from '@/config'
-import { fieldsSelect } from '@payload-enchants/fields-select'
-import { payloadCloudPlugin } from '@payloadcms/payload-cloud'
 import { s3Storage } from '@payloadcms/storage-s3'
 import { Plugin } from 'payload'
 import { adminAuthPlugin } from 'payload-auth-plugin'
@@ -12,7 +10,6 @@ import { seo } from './seo'
 
 export const plugins: Plugin[] = [
   seo,
-  fieldsSelect(),
   s3Storage({
     collections: {
       media: { prefix: 'media' },
@@ -28,7 +25,6 @@ export const plugins: Plugin[] = [
       region: env.S3_REGION,
     },
   }),
-  payloadCloudPlugin(),
 
   adminAuthPlugin({
     enabled: true,
