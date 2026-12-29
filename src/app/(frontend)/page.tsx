@@ -1,5 +1,10 @@
-import { CategoryGroup, Post, Product } from '@/payload-types'
+import { Post } from '@/payload-types'
 import { defaultMetadata } from '@/utilities/generateMeta'
+import {
+  productCardSelect,
+  toProductCardData,
+  type ProductCardData,
+} from '@/utilities/productCardData'
 import configPromise from '@payload-config'
 import { unstable_cache } from 'next/cache'
 import { getPayload } from 'payload'
@@ -11,8 +16,13 @@ export const metadata = defaultMetadata()
 // ─── Data types ───
 
 export interface HomepageSection {
-  group: CategoryGroup
-  products: Product[]
+  group: {
+    id: number
+    title: string
+    homepageSubtitle?: string | null
+    categoryTitles: string[]
+  }
+  products: ProductCardData[]
 }
 
 // ─── Data fetching ───
@@ -52,7 +62,17 @@ const getHomepageSections = unstable_cache(
           .map((c: any) => (typeof c === 'object' ? c.id : c))
           .filter(Boolean)
 
-        if (categoryIds.length === 0) return { group, products: [] }
+        // Only what the client renders: the whole object is serialized into the page HTML
+        const publicGroup: HomepageSection['group'] = {
+          id: group.id,
+          title: group.title,
+          homepageSubtitle: group.homepageSubtitle,
+          categoryTitles: (group.categories || [])
+            .map((c) => (typeof c === 'object' ? c.title : ''))
+            .filter(Boolean),
+        }
+
+        if (categoryIds.length === 0) return { group: publicGroup, products: [] }
 
         const { docs } = await payload.find({
           collection: 'products',
@@ -64,15 +84,16 @@ const getHomepageSections = unstable_cache(
             categories: { in: categoryIds },
           },
           sort: group.sortProducts || '-sold',
+          select: productCardSelect,
         })
 
-        return { group, products: docs as Product[] }
+        return { group: publicGroup, products: docs.map(toProductCardData) }
       }),
     )
 
     return sections.filter((s) => s.products.length > 0)
   },
-  ['homepage-sections-v2'],
+  ['homepage-sections-v3'],
   { tags: ['products-list', 'homepage-sections'], revalidate: 60 },
 )
 
@@ -89,10 +110,11 @@ const getFeaturedProducts = unstable_cache(
         featured: { equals: true },
       },
       sort: '-sold',
+      select: productCardSelect,
     })
-    return docs as Product[]
+    return docs.map(toProductCardData)
   },
-  ['homepage-featured-products'],
+  ['homepage-featured-products-v2'],
   { tags: ['products-list'], revalidate: 60 },
 )
 

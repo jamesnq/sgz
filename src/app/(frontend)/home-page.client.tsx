@@ -3,7 +3,8 @@
 import { useHeaderTheme } from '@/providers/HeaderTheme'
 import { useEffect } from 'react'
 import dynamic from 'next/dynamic'
-import { Post, Product } from '@/payload-types'
+import { Post } from '@/payload-types'
+import type { ProductCardData } from '@/utilities/productCardData'
 import type { HomepageSection } from './page'
 
 const FeaturedSection = dynamic(
@@ -25,9 +26,7 @@ import { RecentlyViewed } from '@/components/RecentlyViewed'
 // ─── Helpers ───
 
 function buildViewAllLink(section: HomepageSection): string {
-  const categoryTitles = (section.group.categories || [])
-    .map((c: any) => (typeof c === 'object' ? c.title : ''))
-    .filter(Boolean)
+  const { categoryTitles } = section.group
 
   if (categoryTitles.length === 0) return '/products'
 
@@ -48,7 +47,7 @@ interface HomePageClientProps {
     products: number
   }
   sections: HomepageSection[]
-  featuredProducts?: Product[]
+  featuredProducts?: ProductCardData[]
 }
 
 // ─── Component ───

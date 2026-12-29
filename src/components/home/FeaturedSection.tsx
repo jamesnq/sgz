@@ -3,10 +3,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ChevronLeft, ChevronRight, Star } from 'lucide-react'
-import { Product } from '@/payload-types'
+import type { ProductCardData } from '@/utilities/productCardData'
 import { ProductCard } from '@/components/ProductCard'
 
-export const FeaturedSection = ({ products }: { products: Product[] }) => {
+export const FeaturedSection = ({ products }: { products: ProductCardData[] }) => {
   const [currentPage, setCurrentPage] = useState(0)
   const [itemsPerPage, setItemsPerPage] = useState(3)
 

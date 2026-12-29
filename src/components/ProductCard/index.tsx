@@ -2,12 +2,12 @@ import React from 'react'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { Media } from '@/components/Media'
-import { Product } from '@/payload-types'
+import type { ProductCardData } from '@/utilities/productCardData'
 import { formatPrice } from '@/utilities/formatPrice'
 import { formatSold } from '@/utilities/formatSold'
 import { Routes } from '@/utilities/routes'
 
-export const ProductCard = ({ product }: { product: Product }) => {
+export const ProductCard = ({ product }: { product: ProductCardData }) => {
   const discount = product.maxDiscount || 0
   const salePrice = product.minPrice || 0
   const originalPrice = discount > 0 ? Math.round(salePrice / (1 - discount / 100)) : salePrice

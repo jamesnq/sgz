@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { ShoppingCart, ChevronRight } from 'lucide-react'
 import { Media } from '@/components/Media'
-import { Product } from '@/payload-types'
+import type { ProductCardData } from '@/utilities/productCardData'
 import { formatPrice } from '@/utilities/formatPrice'
 import { formatSold } from '@/utilities/formatSold'
 import { Routes } from '@/utilities/routes'
@@ -17,7 +17,7 @@ export const ProductGridSection = ({
   subtitle,
   viewAllLink,
 }: {
-  products: Product[]
+  products: ProductCardData[]
   title: string
   subtitle?: string
   viewAllLink?: string
